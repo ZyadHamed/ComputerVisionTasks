@@ -8,22 +8,19 @@ from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response, StreamingResponse
+from typing import Literal
 
 from Backend.Services.UtilitiesService import (
     TransformIntoGrayScale,
     NormalizeImage
 )
+from Backend.Services.KMeansService import segment_kmeans
 from Backend.Services.LatestImageService import (
     save_latest_image,
     load_latest_image,
     load_latest_image_bytes,
 )
-from Backend.Services.SIFTService import (
-    extract_sift_features,
-    draw_sift_keypoints,
-)
-
-from typing import Literal
+from Backend.Services.RegionGrowingService import segment_region_growing
 
 app = FastAPI()
 
@@ -191,4 +188,69 @@ def get_latest_image():
         media_type="image/png",
         headers={"Cache-Control": "no-store"},
     )
+
+
+@app.post("/segmentation/kmeans")
+async def kmeans_segmentation(
+    file: Optional[UploadFile] = File(None),
+    k: int = 3,
+    color_space: Literal["rgb", "hsv"] = "rgb",
+):
+    """Return a K-Means segmented PNG using the uploaded or latest image."""
+    image = await read_uploaded_image(file, convert_to_grayscale=False)
+    if image.ndim == 2:
+        image = cv2.cvtColor(image, cv2.COLOR_GRAY2RGB)
+    elif image.shape[2] == 4:
+        image = cv2.cvtColor(image, cv2.COLOR_RGBA2RGB)
+
+    try:
+        _, _, segmented = await run_in_threadpool(
+            segment_kmeans,
+            image,
+            k,
+            color_space,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except cv2.error as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Could not process the image: {exc}",
+        ) from exc
+    return process_image(segmented)
+
+
+@app.post("/segmentation/region-growing")
+async def region_growing_segmentation(
+    file: Optional[UploadFile] = File(None),
+    seed_x: int = 150,
+    seed_y: int = 150,
+    threshold: float = 0.10,
+    connectivity: int = 4,
+    gaussian: bool = True,
+    gaussian_kernel_size: int = 5,
+):
+    """Return a binary region-growing mask PNG for the uploaded or latest image."""
+    image = await read_uploaded_image(file, convert_to_grayscale=False)
+    if image.ndim == 3 and image.shape[2] == 4:
+        image = cv2.cvtColor(image, cv2.COLOR_RGBA2RGB)
+
+    try:
+        mask = await run_in_threadpool(
+            segment_region_growing,
+            image,
+            (seed_y, seed_x),
+            threshold,
+            connectivity,
+            (gaussian_kernel_size, gaussian_kernel_size),
+            gaussian,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except cv2.error as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Could not process the image: {exc}",
+        ) from exc
+    return process_image(mask * 255)
 
