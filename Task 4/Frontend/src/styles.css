@@ -1,0 +1,22 @@
+*, *::before, *::after { box-sizing: border-box; }
+:root {
+  --ink: #18213b; --muted: #63708b; --subtle: #8a97ae;
+  --line: #dfe5f0; --blue: #4166e5; --blue-light: #edf1ff;
+  --teal: #0d99a6; --bg: #f5f7fc; --card: #fff;
+  --sidebar-w: 310px; --radius: 12px;
+}
+html, body { margin: 0; min-width: 320px; min-height: 100%; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; color: var(--ink); background: var(--bg); font-size: 14px; }
+button, input, select { font: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; opacity: .5; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid #8daaff; outline-offset: 2px; }
+button, a, input, select { -webkit-tap-highlight-color: transparent; }
+button { transition: background .15s, border-color .15s; }
+input[type=checkbox] { accent-color: var(--blue); width: 15px; height: 15px; margin: 0; flex: none; }
+.eyebrow { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 1.1px; color: #7788a7; }
+.quiet, .primary { display: inline-flex; align-items: center; justify-content: center; gap: 7px; border: 1px solid #dce3f0; background: white; color: #536686; border-radius: 8px; padding: 9px 13px; font-weight: 700; font-size: 12px; line-height: 1.4; }
+.quiet:hover:not(:disabled) { background: #eef3ff; border-color: #aabdf7; color: #355acb; }
+.primary { background: #4667ed; color: white; border-color: #4667ed; box-shadow: 0 4px 12px #4667ed26; }
+.primary:hover:not(:disabled) { background: #3557d4; }
+.spin { display: inline-block; width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .7s linear infinite; flex: none; }
+@keyframes spin { to { transform: rotate(360deg); } }

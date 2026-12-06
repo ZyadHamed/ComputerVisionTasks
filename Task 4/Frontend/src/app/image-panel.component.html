@@ -1,0 +1,22 @@
+<section class="image-card">
+  <header class="panel-header">
+    <div><div class="eyebrow">{{subtitle}}</div><h3>{{title}}</h3></div>
+    @if (url && downloadName) { <a class="quiet" [href]="url" [download]="downloadName">Download PNG</a> }
+  </header>
+  <div class="image-stage" [class.loading]="busy">
+    @if (url) {
+      <div class="image-frame" [class.seed-enabled]="pickSeed">
+        <img #picture [src]="url" [alt]="title" (load)="loaded($event)" (click)="choose($event, picture)">
+        @if (markerVisible) {
+          <span class="seed-marker" [style.left.%]="(seedX + 0.5) * 100 / width" [style.top.%]="(seedY + 0.5) * 100 / height" aria-hidden="true"></span>
+        }
+      </div>
+    } @else {
+      <div class="empty"><span aria-hidden="true">▧</span><strong>{{emptyMessage}}</strong></div>
+    }
+  </div>
+  <footer class="panel-footer">
+    @if (url && width && height) { <span>{{width}} × {{height}} px</span> } @else { <span>Awaiting image</span> }
+    @if (pickSeed && url) { <span>Seed ({{seedX}}, {{seedY}}) · click image</span> } @else if (url) { <span>Native resolution</span> }
+  </footer>
+</section>

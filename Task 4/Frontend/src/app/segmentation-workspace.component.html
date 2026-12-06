@@ -1,0 +1,31 @@
+<div class="workspace-shell">
+  <app-method-controls [method]="method" [values]="values" [busy]="busy" [busyLabel]="busyLabel" [hasImage]="!!source" [sourcePixels]="sourcePixels" (selectMethod)="selectMethod($event)" (changeValue)="updateValue($event)" (reset)="reset()" (run)="run($event)"></app-method-controls>
+  <main class="workspace-main">
+    <header class="workspace-topbar">
+      <div><span class="eyebrow">{{method.category}} / {{method.short}}</span><h1>{{method.name}}</h1><p>{{method.description}}</p></div>
+      <button type="button" class="health" [class.offline]="healthState === 'offline'" [disabled]="healthState === 'checking'" [title]="healthMessage || api.baseUrl" (click)="checkHealth()"><span class="health-dot" [class.checking]="healthState === 'checking'"></span>{{healthState === 'online' ? 'API online' : healthState === 'checking' ? 'Checking API' : 'API offline — retry'}}</button>
+    </header>
+    <div class="content">
+      <section class="source-card" [class.dragging]="dragging" (dragover)="onDrag($event)" (dragleave)="dragging = false" (drop)="onDrop($event)">
+        <div class="source-icon" aria-hidden="true">↥</div>
+        <div class="source-info"><div class="eyebrow">Input image</div><h2>{{sourceName || 'Upload an image to begin'}}</h2>
+          <p>{{source ? sourceWidth + ' × ' + sourceHeight + ' pixels' + (sourceChannels !== null ? ' · ' + sourceChannels + ' channel(s)' : '') : 'Drop an image here, choose a file, or load the latest saved PNG.'}}</p>
+        </div>
+        <div class="source-actions"><input #fileInput type="file" accept="image/*,.tif,.tiff" (change)="onFile($event)" hidden><button class="primary" type="button" [disabled]="busy" (click)="fileInput.click()">{{source ? 'Replace image' : 'Choose image'}}</button><button class="quiet" type="button" [disabled]="busy" (click)="loadLatest()">Load latest</button></div>
+      </section>
+      @if (notice) { <div class="notice" [class.success]="noticeType === 'success'" [class.error]="noticeType === 'error'" [attr.role]="noticeType === 'error' ? 'alert' : 'status'">@if (busy) { <span class="spin"></span> }<span>{{notice}}</span></div> }
+      <div class="section-heading"><div><div class="eyebrow">Image comparison</div><h2>Processing workspace</h2></div><span class="pipeline"><span>Source</span><b>→</b><span>{{method.name}}</span><b>→</b><span>Result</span></span></div>
+      @if (activeMethod === 'region-growing' && source) { <p class="tip">Click any pixel in the source image to place the region-growing seed. Coordinates are mapped to the original image size.</p> }
+      <div class="image-grid">
+        <app-image-panel title="Original image" subtitle="01 / source" [url]="sourceUrl" [pickSeed]="activeMethod === 'region-growing'" [seedX]="seedX" [seedY]="seedY" [busy]="busy" (seed)="pickSeed($event)" emptyMessage="No source image loaded"></app-image-panel>
+        <app-image-panel [title]="resultTitle || 'Segmented image'" subtitle="02 / output" [url]="resultUrl" [busy]="busy" [downloadName]="resultName" [emptyMessage]="analysis ? 'JSON analysis is displayed below' : 'Run a method to generate a result'"></app-image-panel>
+      </div>
+      @if (resultStats.length) { <section class="result-stats" aria-label="Result metadata">@for (stat of resultStats; track stat.label) { <div><span>{{stat.label}}</span><strong>{{stat.value}}</strong></div> }</section> }
+      @if (analysis) { <app-analysis-panel [data]="analysis" [kind]="analysisKind"></app-analysis-panel> }
+      @if (resultParams) {
+        <details class="run-details"><summary>Parameters used for this result</summary><div class="run-values">@for (entry of runDetails; track entry.key) { <span>{{entry.key}} <strong>{{entry.value}}</strong></span> }</div></details>
+      }
+      <footer class="workspace-footer"><span>Vision Lab · Segmentation workspace</span><code>{{api.baseUrl}}</code></footer>
+    </div>
+  </main>
+</div>

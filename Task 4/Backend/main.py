@@ -24,6 +24,15 @@ from Backend.Services.LatestImageService import (
 )
 from Backend.Services.RegionGrowingService import segment_region_growing
 
+from Backend.Services.AgglomerativeAndMeanShiftService import (
+    segment_agglomerative,
+    segment_mean_shift,
+    GenerateDendrogram,
+    render_dendrogram,
+    MAX_AGGLOMERATIVE_PIXELS,
+    MAX_MEAN_SHIFT_PIXELS
+)
+
 app = FastAPI()
 
 # Allow the frontend (opened from a file or another port) to call the API.
@@ -40,6 +49,7 @@ app.add_middleware(
         "X-Keypoint-Count",
         "X-Execution-Time-Ms",
         "X-Threshold",
+        "X-Cluster-Count",
     ],
 )
 
@@ -422,3 +432,246 @@ async def spectral_thresholding_analysis(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+# ----------------------------------------------------------------------------
+# Agglomerative and Mean Shift Segmentation
+# ----------------------------------------------------------------------------
+
+async def prepare_clustering_image(
+    file: Optional[UploadFile],
+    grayscale: bool,
+    resize: bool,
+    resize_width: int,
+    resize_height: int,
+    max_pixels: int
+):
+    image = await read_uploaded_image(
+        file,
+        convert_to_grayscale=False
+    )
+
+    # Validate dimensions before resizing
+    if resize:
+        if resize_width <= 0 or resize_height <= 0:
+            raise HTTPException(
+                status_code=400,
+                detail="Resize dimensions must be positive."
+            )
+
+        width = resize_width
+        height = resize_height
+    else:
+        height, width = image.shape[:2]
+
+    # Prevent excessive RAM consumption
+    if width * height > max_pixels:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Maximum supported pixel count is {max_pixels}. "
+                   "Please reduce the image dimensions."
+        )
+
+    # Remove alpha channel
+    if image.ndim == 3 and image.shape[2] == 4:
+        image = cv2.cvtColor(image, cv2.COLOR_RGBA2RGB)
+
+    # Select grayscale or RGB
+    if grayscale and image.ndim == 3:
+        image = cv2.cvtColor(image, cv2.COLOR_RGB2GRAY)
+
+    elif not grayscale and image.ndim == 2:
+        image = cv2.cvtColor(image, cv2.COLOR_GRAY2RGB)
+
+    # Convert to 8-bit pixel values
+    if image.dtype == np.uint16:
+        image = np.rint(
+            image.astype(np.float32) / 257
+        ).astype(np.uint8)
+
+    elif image.dtype != np.uint8:
+        image = np.clip(image, 0, 255).astype(np.uint8)
+
+    # Resize image before clustering
+    if resize:
+        interpolation = (
+            cv2.INTER_AREA
+            if width <= image.shape[1] and height <= image.shape[0]
+            else cv2.INTER_LINEAR
+        )
+
+        image = cv2.resize(
+            image,
+            (width, height),
+            interpolation=interpolation
+        )
+
+    return image
+
+
+# ----------------------------------------------------------------------------
+# Agglomerative Clustering
+# ----------------------------------------------------------------------------
+
+@app.post("/segmentation/agglomerative")
+async def agglomerative_segmentation(
+    file: Optional[UploadFile] = File(None),
+    metric: Literal["euclidean", "cosine_similarity"] = "euclidean",
+    linkage: Literal[
+        "single", "complete", "mean", "centroid", "ward"
+    ] = "mean",
+    num_clusters: int = 3,
+    grayscale: bool = True,
+    resize: bool = True,
+    resize_width: int = 32,
+    resize_height: int = 32,
+):
+    """Return an agglomerative segmented image."""
+
+    image = await prepare_clustering_image(
+        file,
+        grayscale,
+        resize,
+        resize_width,
+        resize_height,
+        MAX_AGGLOMERATIVE_PIXELS
+    )
+
+    try:
+        segmented, cluster_count = await run_in_threadpool(
+            segment_agglomerative,
+            image,
+            metric,
+            linkage,
+            num_clusters
+        )
+
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=str(exc)
+        ) from exc
+
+    response = process_image(segmented)
+    response.headers["X-Cluster-Count"] = str(cluster_count)
+
+    return response
+
+
+# ----------------------------------------------------------------------------
+# Agglomerative Dendrogram
+# ----------------------------------------------------------------------------
+
+@app.post("/segmentation/agglomerative/dendrogram")
+async def agglomerative_dendrogram(
+    file: Optional[UploadFile] = File(None),
+    metric: Literal["euclidean", "cosine_similarity"] = "euclidean",
+    linkage: Literal[
+        "single", "complete", "mean", "centroid", "ward"
+    ] = "mean",
+    grayscale: bool = True,
+    resize: bool = True,
+    resize_width: int = 32,
+    resize_height: int = 32,
+    max_leaves: int = 30,
+    output: Literal["png", "json"] = "png",
+):
+    """Return the dendrogram image or the complete merge history."""
+
+    image = await prepare_clustering_image(
+        file,
+        grayscale,
+        resize,
+        resize_width,
+        resize_height,
+        MAX_AGGLOMERATIVE_PIXELS
+    )
+
+    try:
+        merge_history = await run_in_threadpool(
+            GenerateDendrogram,
+            image,
+            metric,
+            linkage
+        )
+
+        # Return the hierarchy as JSON
+        if output == "json":
+            return {
+                "width": int(image.shape[1]),
+                "height": int(image.shape[0]),
+                "pixel_count": int(
+                    image.shape[0] * image.shape[1]
+                ),
+                "metric": metric,
+                "linkage": linkage,
+                "merge_history": merge_history.tolist()
+            }
+
+        # Render the hierarchy as a PNG
+        dendrogram_png = await run_in_threadpool(
+            render_dendrogram,
+            merge_history,
+            linkage,
+            max_leaves
+        )
+
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=str(exc)
+        ) from exc
+
+    return Response(
+        content=dendrogram_png,
+        media_type="image/png"
+    )
+
+
+# ----------------------------------------------------------------------------
+# Mean Shift Clustering
+# ----------------------------------------------------------------------------
+
+@app.post("/segmentation/mean-shift")
+async def mean_shift_segmentation(
+    file: Optional[UploadFile] = File(None),
+    spatial_bandwidth: float = 5,
+    range_bandwidth: float = 20,
+    tolerance: float = 0.01,
+    max_iterations: int = 30,
+    merge_fraction: float = 0.5,
+    grayscale: bool = True,
+    resize: bool = True,
+    resize_width: int = 64,
+    resize_height: int = 64,
+):
+    """Return a Mean Shift segmented image."""
+
+    image = await prepare_clustering_image(
+        file,
+        grayscale,
+        resize,
+        resize_width,
+        resize_height,
+        MAX_MEAN_SHIFT_PIXELS
+    )
+
+    try:
+        segmented, cluster_count = await run_in_threadpool(
+            segment_mean_shift,
+            image,
+            spatial_bandwidth,
+            range_bandwidth,
+            tolerance,
+            max_iterations,
+            merge_fraction
+        )
+
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=str(exc)
+        ) from exc
+
+    response = process_image(segmented)
+    response.headers["X-Cluster-Count"] = str(cluster_count)
+
+    return response

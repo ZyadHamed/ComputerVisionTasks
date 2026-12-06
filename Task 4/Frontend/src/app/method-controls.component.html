@@ -1,0 +1,65 @@
+<aside class="sidebar">
+  <div class="sidebar-heading">
+    <div class="side-icon" aria-hidden="true">▦</div>
+    <div><span class="eyebrow">Algorithm controls</span><h2>Segmentation</h2></div>
+  </div>
+  <section class="side-section">
+    <div class="section-title"><span>01</span> Select method</div>
+    @for (category of categories; track category) {
+      <div class="group-label">{{category}}</div>
+      <div class="method-list">
+        @for (item of methods; track item.id) {
+          @if (item.category === category) {
+            <button type="button" class="method-button" [class.active]="item.id === method.id" [attr.aria-pressed]="item.id === method.id" [disabled]="busy" (click)="selectMethod.emit(item.id)">
+              <span class="method-indicator" aria-hidden="true"></span>
+              <span><strong>{{item.name}}</strong><small>{{item.short}}</small></span>
+            </button>
+          }
+        }
+      </div>
+    }
+  </section>
+  <section class="side-section parameters">
+    <div class="section-title"><span>02</span> Parameters <button type="button" class="reset" [disabled]="busy" (click)="reset.emit()">Reset</button></div>
+    @for (field of method.fields; track field.key) {
+      @if (isVisible(field)) {
+        @if (field.kind === 'boolean') {
+          <label class="check-field" [attr.for]="'param-'+field.key">
+            <input type="checkbox" [id]="'param-'+field.key" [ngModel]="values[field.key]" (ngModelChange)="update(field.key, $event)" [disabled]="isDisabled(field)">
+            <span>{{field.label}} @if (field.hint) { <small>{{field.hint}}</small> }</span>
+          </label>
+        } @else {
+          <div class="field">
+            <label [attr.for]="'param-'+field.key">{{field.label}}</label>
+            @if (field.kind === 'number') {
+              <input type="number" [id]="'param-'+field.key" [ngModel]="values[field.key]" (ngModelChange)="update(field.key, $event)" [attr.min]="field.min ?? 0" [attr.max]="field.max ?? null" [attr.step]="field.step ?? 1" [placeholder]="field.optional ? 'Automatic' : ''" [disabled]="isDisabled(field)">
+            } @else {
+              <select [id]="'param-'+field.key" [ngModel]="values[field.key]" (ngModelChange)="update(field.key, $event)" [disabled]="isDisabled(field)">
+                @for (option of field.options ?? []; track option.value) { <option [ngValue]="option.value">{{option.label}}</option> }
+              </select>
+            }
+            @if (field.hint) { <small>{{field.hint}}</small> }
+          </div>
+        }
+      }
+    }
+    @if (method.id === 'agglomerative' && values['linkage'] === 'ward') { <p class="note">Ward linkage requires Euclidean distance.</p> }
+    @if (method.id === 'agglomerative' && values['grayscale'] === true && values['metric'] === 'cosine_similarity') { <p class="note warning">Cosine distance cannot distinguish positive scalar grayscale intensities. Prefer Euclidean.</p> }
+    @if (method.maxPixels) {
+      <div class="budget" [class.over]="tooLarge">
+        <span>Processing pixels</span><strong>{{pixelCount === null ? '—' : pixelCount.toLocaleString()}} / {{method.maxPixels.toLocaleString()}}</strong>
+        <small>{{tooLarge ? 'Reduce the resize dimensions to continue.' : 'Keep images small for these custom algorithms.'}}</small>
+      </div>
+    }
+  </section>
+  <section class="side-section actions">
+    <div class="section-title"><span>03</span> Execute</div>
+    <button type="button" class="primary run" [disabled]="!hasImage || busy || tooLarge" (click)="run.emit('segment')">@if (busy) { <span class="spin"></span> {{busyLabel}} } @else { <span aria-hidden="true">▶</span> Run segmentation }</button>
+    @if (method.id === 'spectral') { <button class="quiet secondary" type="button" [disabled]="!hasImage || busy" (click)="run.emit('spectral-analysis')">Analyze histogram (JSON)</button> }
+    @if (method.id === 'agglomerative') {
+      <button class="quiet secondary" type="button" [disabled]="!hasImage || busy || tooLarge" (click)="run.emit('dendrogram-png')">Generate dendrogram</button>
+      <button class="quiet secondary" type="button" [disabled]="!hasImage || busy || tooLarge" (click)="run.emit('dendrogram-json')">Get merge history (JSON)</button>
+    }
+    <p class="note centered">{{hasImage ? 'Processing runs on FastAPI.' : 'Upload or load the latest image first.'}}</p>
+  </section>
+</aside>
