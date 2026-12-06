@@ -2,13 +2,15 @@ import { Component, OnDestroy, OnInit } from '@angular/core';
 import { MethodControlsComponent } from './method-controls.component';
 import { ImagePanelComponent } from './image-panel.component';
 import { AnalysisPanelComponent } from './analysis-panel.component';
-import { defaults, Method, MethodId, METHODS, Params, ParamValue, RunAction, UploadResponse } from './segmentation.models';
+import { ClusterResultComponent } from './cluster-result.component';
+import { validateClusterResult } from './cluster-visualization';
+import { ClusterResult, defaults, Method, MethodId, METHODS, Params, ParamValue, RunAction, UploadResponse } from './segmentation.models';
 import { describeError, SegmentationApiService } from './segmentation-api.service';
 
 @Component({
   selector: 'app-segmentation-workspace',
   standalone: true,
-  imports: [MethodControlsComponent, ImagePanelComponent, AnalysisPanelComponent],
+  imports: [MethodControlsComponent, ImagePanelComponent, AnalysisPanelComponent, ClusterResultComponent],
   templateUrl: './segmentation-workspace.component.html',
   styleUrl: './segmentation-workspace.component.css',
 })
@@ -25,6 +27,7 @@ export class SegmentationWorkspaceComponent implements OnInit, OnDestroy {
   resultUrl = '';
   resultName = '';
   resultTitle = '';
+  clusterResult: ClusterResult | null = null;
   resultParams: Params | null = null;
   resultHeaders: Record<string, string> = {};
   analysis: Record<string, unknown> | null = null;
@@ -51,6 +54,7 @@ export class SegmentationWorkspaceComponent implements OnInit, OnDestroy {
     if (this.elapsedMs !== null) stats.push({label: 'Request time', value: this.elapsedMs >= 1000 ? `${(this.elapsedMs/1000).toFixed(2)} s` : `${Math.round(this.elapsedMs)} ms`});
     return stats;
   }
+  get initialClusterView(): 'mean' | 'colors' { return this.activeMethod === 'spectral' && this.resultParams?.['output'] === 'means' ? 'mean' : 'colors'; }
   get runDetails(): {key: string; value: string}[] { return Object.entries(this.resultParams ?? {}).filter(([, value]) => value !== null).map(([key, value]) => ({key, value: String(value)})); }
   ngOnInit(): void { void this.checkHealth(); }
   ngOnDestroy(): void { this.destroyed = true; this.release(this.sourceUrl); this.release(this.resultUrl); }
@@ -72,6 +76,7 @@ export class SegmentationWorkspaceComponent implements OnInit, OnDestroy {
     if (this.sourceWidth && this.sourceHeight && (this.seedX >= this.sourceWidth || this.seedY >= this.sourceHeight)) this.pickSeed({x: Math.floor(this.sourceWidth/2), y: Math.floor(this.sourceHeight/2)});
   }
   clearResult(): void {
+    this.clusterResult = null;
     this.release(this.resultUrl); this.resultUrl = ''; this.resultName = ''; this.resultTitle = ''; this.analysis = null; this.resultParams = null; this.resultHeaders = {}; this.elapsedMs = null;
   }
   private begin(label: string): void { this.busy = true; this.busyLabel = label; this.message(label + '…'); }
@@ -151,11 +156,18 @@ export class SegmentationWorkspaceComponent implements OnInit, OnDestroy {
       if (action === 'spectral-analysis' || action === 'dendrogram-json') {
         const data = await this.api.json(method, action, params, source);
         this.analysis = data as unknown as Record<string, unknown>; this.analysisKind = action;
+      } else if (action === 'segment') {
+        const {result: data, headers} = await this.api.clusterResult(method, params, source);
+        if (this.destroyed) return;
+        validateClusterResult(data);
+        this.clusterResult = data;
+        this.resultHeaders = {...headers, 'X-Cluster-Count': String(data.cluster_count)};
+        this.resultName = `${method.id}-segmented.png`;
       } else {
         const data = await this.api.image(method, action, params, source);
         if (this.destroyed) return;
         this.resultUrl = URL.createObjectURL(data.blob); this.resultHeaders = data.headers;
-        this.resultName = action === 'segment' ? `${method.id}-segmented.png` : 'dendrogram.png';
+        this.resultName = 'dendrogram.png';
       }
       this.resultTitle = title; this.resultParams = params; this.elapsedMs = performance.now() - start; this.healthState = 'online';
       this.message(`${title} received successfully.`, 'success');

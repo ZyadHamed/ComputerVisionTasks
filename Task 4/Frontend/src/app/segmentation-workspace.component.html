@@ -18,7 +18,11 @@
       @if (activeMethod === 'region-growing' && source) { <p class="tip">Click any pixel in the source image to place the region-growing seed. Coordinates are mapped to the original image size.</p> }
       <div class="image-grid">
         <app-image-panel title="Original image" subtitle="01 / source" [url]="sourceUrl" [pickSeed]="activeMethod === 'region-growing'" [seedX]="seedX" [seedY]="seedY" [busy]="busy" (seed)="pickSeed($event)" emptyMessage="No source image loaded"></app-image-panel>
-        <app-image-panel [title]="resultTitle || 'Segmented image'" subtitle="02 / output" [url]="resultUrl" [busy]="busy" [downloadName]="resultName" [emptyMessage]="analysis ? 'JSON analysis is displayed below' : 'Run a method to generate a result'"></app-image-panel>
+        @if (clusterResult; as result) {
+          <app-cluster-result [result]="result" [initialView]="initialClusterView" [title]="resultTitle" [downloadName]="resultName"></app-cluster-result>
+        } @else {
+          <app-image-panel [title]="resultTitle || 'Segmented image'" subtitle="02 / output" [url]="resultUrl" [busy]="busy" [downloadName]="resultName" [emptyMessage]="analysis ? 'JSON analysis is displayed below' : 'Run a method to generate a result'"></app-image-panel>
+        }
       </div>
       @if (resultStats.length) { <section class="result-stats" aria-label="Result metadata">@for (stat of resultStats; track stat.label) { <div><span>{{stat.label}}</span><strong>{{stat.value}}</strong></div> }</section> }
       @if (analysis) { <app-analysis-panel [data]="analysis" [kind]="analysisKind"></app-analysis-panel> }

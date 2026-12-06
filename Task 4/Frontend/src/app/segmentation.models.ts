@@ -45,10 +45,10 @@ export const METHODS: Method[] = [
     number('step', 'Window step', 8, 1), flag('smooth', 'Smooth image', false), number('std_min', 'Minimum standard deviation', 5, 0, 0.1),
   ]},
   { id: 'spectral', name: 'Spectral thresholding', short: 'Multi-level histogram', category: 'Thresholding', path: '/thresholding/spectral', description: 'Segment intensity classes and inspect histogram peaks, thresholds and class means.', fields: [
-    number('n_classes', 'Number of classes', null, 1, 1, {optional: true, hint: 'Leave blank for automatic detection.'}),
+    number('n_classes', 'Number of classes', null, 2, 1, {optional: true, hint: 'Leave blank for automatic detection.'}),
     number('max_keep', 'Maximum retained peaks', 40, 1),
     number('min_height_frac', 'Minimum peak height fraction', 0.005, 0, 0.001, {max: 1}),
-    flag('drop_spikes', 'Drop spikes', true), select('output', 'Output representation', 'labels', [{value: 'labels', label: 'Class labels'}, {value: 'means', label: 'Class means'}]),
+    flag('drop_spikes', 'Drop spikes', true), select('output', 'Initial visualization', 'labels', [{value: 'labels', label: 'Cluster colors'}, {value: 'means', label: 'Mean color'}], 'Switch views after segmentation without rerunning.'),
   ]},
   { id: 'kmeans', name: 'K-Means', short: 'Fixed cluster count', category: 'Segmentation', path: '/segmentation/kmeans', description: 'Partition image colors into a specified number of clusters in RGB or HSV space.', fields: [
     number('k', 'Number of clusters', 3, 1), select('color_space', 'Color space', 'rgb', [{value: 'rgb', label: 'RGB'}, {value: 'hsv', label: 'HSV'}]),
@@ -82,3 +82,20 @@ export interface MergeHistory {
   width: number; height: number; pixel_count: number; metric: string; linkage: string; merge_history: number[][];
 }
 export interface ImageResult { blob: Blob; headers: Record<string, string>; }
+
+// Membership data returned by all segmentation methods.
+export type RGB = [number, number, number];
+export interface ClusterInfo {
+  id: number;
+  source_label?: number; // Original algorithm label, before compacting empty classes.
+  pixel_count: number;
+  mean_color: RGB;
+  anchor: {x: number; y: number};
+}
+export interface ClusterResult {
+  width: number;
+  height: number;
+  cluster_count: number;
+  labels: number[]; // row-major: labels[y * width + x]
+  clusters: ClusterInfo[]; // contiguous IDs from 0 through cluster_count - 1
+}

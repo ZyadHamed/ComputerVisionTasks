@@ -1,0 +1,50 @@
+<section class="image-card">
+  <header class="panel-header">
+    <div><div class="eyebrow">02 / output</div><h3>{{title}}</h3></div>
+    <button class="quiet" type="button" (click)="download()">Download PNG</button>
+  </header>
+  <div class="view-bar" aria-label="Result visualization">
+    <button class="quiet" type="button" [class.active]="view === 'mean'" [attr.aria-pressed]="view === 'mean'" (click)="setView('mean')">Mean color</button>
+    <button class="quiet" type="button" [class.active]="view === 'colors'" [attr.aria-pressed]="view === 'colors'" (click)="setView('colors')">Cluster colors</button>
+    <button class="quiet" type="button" [class.active]="view === 'labels'" [attr.aria-pressed]="view === 'labels'" (click)="setView('labels')">Cluster labels</button>
+  </div>
+  <div class="image-stage">
+    <div class="image-frame" [style.--aspect]="result.width / result.height">
+      <canvas #picture [attr.aria-label]="'Segmentation at ' + result.width + ' by ' + result.height + ' pixels. Use the cluster legend to select a region.'" (click)="choosePixel($event)"></canvas>
+      @for (cluster of visibleLabels; track cluster.id) {
+        <span class="cluster-label" [style.left.%]="(cluster.anchor.x + 0.5) * 100 / result.width" [style.top.%]="(cluster.anchor.y + 0.5) * 100 / result.height">C{{cluster.id}}</span>
+      }
+    </div>
+  </div>
+  <footer class="panel-footer"><span>{{result.width}} × {{result.height}} px</span><span>Click a region or legend entry to isolate it</span></footer>
+  <section class="legend">
+    <div class="legend-heading">
+      <div><div class="eyebrow">Cluster membership</div><h3>Detected clusters <span class="count">{{result.cluster_count}}</span></h3></div>
+      <button class="quiet" type="button" [disabled]="selected === null" (click)="select(null)">Show all</button>
+    </div>
+    @if (selectedCluster; as cluster) {
+      <div class="selection-details" aria-live="polite">
+        <div><strong>Cluster {{cluster.id}}</strong><small>{{cluster.pixel_count}} pixels · {{percentage(cluster)}}% · Mean RGB {{cluster.mean_color.join(', ')}}</small></div>
+        <button class="quiet" type="button" (click)="downloadMask()">Download mask</button>
+      </div>
+    }
+    <div class="legend-key"><span>Display / mean color</span><span>Pixel count</span></div>
+    <div class="legend-list">
+      @for (cluster of visibleClusters; track cluster.id) {
+        <button type="button" class="legend-row" [class.active]="selected === cluster.id" [attr.aria-pressed]="selected === cluster.id" (click)="select(cluster.id)">
+          <span class="swatch" [style.background-color]="rgb(palette[cluster.id])" aria-hidden="true"></span>
+          <span class="swatch mean" [style.background-color]="rgb(cluster.mean_color)" [title]="'Mean RGB: ' + cluster.mean_color.join(', ')"></span>
+          <span class="cluster-name">Cluster {{cluster.id}}</span>
+          <span class="cluster-size">{{cluster.pixel_count}} <small>({{percentage(cluster)}}%)</small></span>
+        </button>
+      }
+    </div>
+    @if (totalPages > 1) {
+      <div class="pagination"><button type="button" class="quiet" [disabled]="page === 0" (click)="page = page - 1">Previous</button><span>Page {{page + 1}} of {{totalPages}}</span><button type="button" class="quiet" [disabled]="page + 1 >= totalPages" (click)="page = page + 1">Next</button></div>
+    }
+    @if (view === 'labels' && result.cluster_count > 30 && selected === null) {
+      <p class="hint">Showing labels for the 30 largest clusters to reduce clutter. Select any cluster to see its label.</p>
+    }
+    <p class="hint">Selection uses the actual cluster ID, not the RGB color. Switching views does not rerun segmentation. Download PNG exports the raster; label badges are display-only.</p>
+  </section>
+</section>

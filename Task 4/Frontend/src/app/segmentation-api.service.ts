@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
-import { API_BASE_URL, ImageResult, MergeHistory, Method, Params, RunAction, UploadResponse } from './segmentation.models';
+import { API_BASE_URL, ClusterResult, ImageResult, MergeHistory, Method, Params, RunAction, UploadResponse } from './segmentation.models';
 
 @Injectable({ providedIn: 'root' })
 export class SegmentationApiService {
@@ -56,6 +56,25 @@ export class SegmentationApiService {
       if (value !== null) headers[key] = value;
     }
     return {blob: response.body, headers};
+  }
+  async clusterResult(method: Method, values: Params, file?: Blob, name?: string): Promise<{result: ClusterResult; headers: Record<string, string>}> {
+    // Older clustering endpoints already use output=json. The other four
+    // use response_format=json, preserving spectral output=labels/means.
+    const options = {...values};
+    if (method.id === 'agglomerative' || method.id === 'mean-shift') {
+      options['output'] = 'json';
+    } else {
+      options['response_format'] = 'json';
+    }
+    const {path, params} = this.request(method, 'segment', options);
+    const response = await firstValueFrom(this.http.post<ClusterResult>(`${this.baseUrl}${path}`, this.body(file, name), {params, observe: 'response'}));
+    if (!response.body) throw new Error('The server returned an empty cluster result.');
+    const headers: Record<string, string> = {};
+    for (const key of ['X-Threshold', 'X-Thresholds', 'X-Class-Count', 'X-Uniformity', 'X-Cluster-Count']) {
+      const value = response.headers.get(key);
+      if (value !== null) headers[key] = value;
+    }
+    return {result: response.body, headers};
   }
   json(method: Method, action: 'spectral-analysis' | 'dendrogram-json', values: Params, file?: Blob, name?: string): Promise<Record<string, unknown> | MergeHistory> {
     const {path, params} = this.request(method, action, values);

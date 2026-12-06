@@ -1,9 +1,4 @@
-"""Agglomerative and Mean Shift segmentation, based on the playground notebook.
 
-Image inputs are grayscale (H, W) or RGB (H, W, 3), with values in [0, 255].
-The clustering algorithms are implemented here; SciPy is used only to draw
-the dendrogram. Ward distances are the increase in within-cluster SSE.
-"""
 from dataclasses import dataclass, field
 from io import BytesIO
 from threading import Lock
@@ -502,21 +497,79 @@ def MeanShiftClustering(image: np.ndarray,
     return clusters
 
 
+def GenerateLabelMap(clusters: list[ImageCluster], image_shape: tuple) -> np.ndarray:
+    """Assign each original pixel its cluster ID, in image [y, x] order."""
+    labels = np.full(image_shape[:2], -1, dtype=np.int32)
+    for cluster_id, cluster in enumerate(clusters):
+        x = cluster.items[:, 0].astype(np.intp)
+        y = cluster.items[:, 1].astype(np.intp)
+        labels[y, x] = cluster_id
+    return labels
+
+
+def BuildClusterResult(clusters: list[ImageCluster], image_shape: tuple) -> dict:
+    """Return actual membership and display metadata without encoding a PNG."""
+    height, width = image_shape[:2]
+    labels = GenerateLabelMap(clusters, image_shape)
+    if np.any(labels < 0):
+        raise ValueError("Some pixels have not been assigned to a cluster")
+
+    stats = []
+    for cluster_id, cluster in enumerate(clusters):
+        items = cluster.items
+        # Match process_image: clip to 8-bit values and truncate fractions.
+        mean_color = np.clip(np.mean(items[:, 2:], axis=0), 0, 255).astype(np.uint8)
+        if len(mean_color) == 1:
+            mean_color = np.repeat(mean_color, 3)
+
+        # Place text at a real cluster pixel, nearest its spatial centroid.
+        # A centroid itself may be outside a non-convex/disconnected region.
+        coordinates = items[:, :2]
+        center = np.mean(coordinates, axis=0)
+        anchor = coordinates[np.argmin(np.sum((coordinates - center) ** 2, axis=1))]
+        count = len(items)
+        stats.append({
+            "id": cluster_id,
+            "pixel_count": count,
+            "mean_color": mean_color.tolist(),
+            "anchor": {"x": int(anchor[0]), "y": int(anchor[1])},
+        })
+
+    return {
+        "width": int(width),
+        "height": int(height),
+        "cluster_count": len(clusters),
+        # Row-major: index = y * width + x.
+        "labels": labels.ravel().tolist(),
+        "clusters": stats,
+    }
+
+
 def segment_agglomerative(image: np.ndarray, metric: str = "euclidean",
-                          linkage: str = "mean", num_clusters: int = 3):
-    """Return the segmented image and actual number of clusters."""
+                          linkage: str = "mean", num_clusters: int = 3,
+                          output: str = "png"):
+    """Return (image, count) by default, or membership metadata for JSON."""
+    if output not in ("png", "json"):
+        raise ValueError("Unsupported output format")
     clusters = AgglomerativeClustering(image, metric, linkage, num_clusters)
+    if output == "json":
+        return BuildClusterResult(clusters, image.shape)
     return ReconstructImage(clusters, image.shape), len(clusters)
 
 
 def segment_mean_shift(image: np.ndarray, spatial_bandwidth: float = 5,
                        range_bandwidth: float = 20, tolerance: float = 0.01,
-                       max_iterations: int = 30, merge_fraction: float = 0.5):
-    """Return the segmented image and discovered number of clusters."""
+                       max_iterations: int = 30, merge_fraction: float = 0.5,
+                       output: str = "png"):
+    """Return (image, count) by default, or membership metadata for JSON."""
+    if output not in ("png", "json"):
+        raise ValueError("Unsupported output format")
     clusters = MeanShiftClustering(
         image, spatial_bandwidth, range_bandwidth,
         tolerance, max_iterations, merge_fraction
     )
+    if output == "json":
+        return BuildClusterResult(clusters, image.shape)
     return ReconstructImage(clusters, image.shape), len(clusters)
 
 

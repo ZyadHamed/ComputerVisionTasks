@@ -7,10 +7,12 @@ import numpy as np
 from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import Response, StreamingResponse
+from fastapi.responses import Response, StreamingResponse, JSONResponse
+from Backend.Services.SegmentationLabelService import BuildLabelResult
+
 from typing import Literal
 from Backend.Services.ThresholdingService import threshold_image
-from Backend.Services.SpectralThresholdingService import segment_spectral, analyze_spectral
+from Backend.Services.SpectralThresholdingService import segment_spectral, analyze_spectral, prepare_gray_uint8, apply_thresholds
 
 from Backend.Services.UtilitiesService import (
     TransformIntoGrayScale,
@@ -41,7 +43,7 @@ app.add_middleware(
     allow_origins=["*"],
     allow_methods=["*"],
     allow_headers=["*"],
-    # Lets the browser read match stats and SIFT stats sent with visualization PNGs.
+    # Let the browser read segmentation statistics from response headers.
     expose_headers=[
         "X-Match-Count",
         "X-Matching-Time-Ms",
@@ -49,6 +51,9 @@ app.add_middleware(
         "X-Keypoint-Count",
         "X-Execution-Time-Ms",
         "X-Threshold",
+        "X-Thresholds",
+        "X-Class-Count",
+        "X-Uniformity",
         "X-Cluster-Count",
     ],
 )
@@ -213,11 +218,14 @@ async def thresholding(
     step: int = 8,
     smooth: bool = False,
     std_min: float = 5,
+    response_format: Literal["png", "json"] = "png",
 ):
-    """Return a binary PNG from global/local Otsu or iterative thresholding."""
+    """Return binary thresholding as a PNG or interactive cluster JSON."""
     gray = await read_uploaded_image(file, convert_to_grayscale=True)
     if gray.dtype != np.uint8:
         gray = NormalizeImage(gray)
+        if gray.dtype != np.uint8:
+            gray = prepare_gray_uint8(gray)
 
     try:
         binary, T = await run_in_threadpool(
@@ -231,6 +239,13 @@ async def thresholding(
             status_code=400, detail=f"Could not process the image: {exc}"
         ) from exc
 
+    if response_format == "json":
+        result = await run_in_threadpool(BuildLabelResult, gray, (binary > 0).astype(np.int32))
+        headers = {"X-Cluster-Count": str(result["cluster_count"])}
+        if T is not None:
+            headers["X-Threshold"] = f"{T:.2f}"
+        return JSONResponse(content=result, headers=headers)
+
     response = process_image(binary)
     if T is not None:
         response.headers["X-Threshold"] = f"{T:.2f}"
@@ -241,8 +256,9 @@ async def kmeans_segmentation(
     file: Optional[UploadFile] = File(None),
     k: int = 3,
     color_space: Literal["rgb", "hsv"] = "rgb",
+    response_format: Literal["png", "json"] = "png",
 ):
-    """Return a K-Means segmented PNG using the uploaded or latest image."""
+    """Return K-Means segmentation as a PNG or interactive cluster JSON."""
     image = await read_uploaded_image(file, convert_to_grayscale=False)
     if image.ndim == 2:
         image = cv2.cvtColor(image, cv2.COLOR_GRAY2RGB)
@@ -250,7 +266,7 @@ async def kmeans_segmentation(
         image = cv2.cvtColor(image, cv2.COLOR_RGBA2RGB)
 
     try:
-        _, _, segmented = await run_in_threadpool(
+        labels, _, segmented = await run_in_threadpool(
             segment_kmeans,
             image,
             k,
@@ -263,6 +279,10 @@ async def kmeans_segmentation(
             status_code=400,
             detail=f"Could not process the image: {exc}",
         ) from exc
+    if response_format == "json":
+        result = await run_in_threadpool(BuildLabelResult, image, labels)
+        return JSONResponse(content=result, headers={"X-Cluster-Count": str(result["cluster_count"])})
+
     return process_image(segmented)
 
 
@@ -275,8 +295,9 @@ async def region_growing_segmentation(
     connectivity: int = 4,
     gaussian: bool = True,
     gaussian_kernel_size: int = 5,
+    response_format: Literal["png", "json"] = "png",
 ):
-    """Return a binary region-growing mask PNG for the uploaded or latest image."""
+    """Return the region-growing mask as a PNG or interactive cluster JSON."""
     image = await read_uploaded_image(file, convert_to_grayscale=False)
     if image.ndim == 3 and image.shape[2] == 4:
         image = cv2.cvtColor(image, cv2.COLOR_RGBA2RGB)
@@ -298,70 +319,10 @@ async def region_growing_segmentation(
             status_code=400,
             detail=f"Could not process the image: {exc}",
         ) from exc
-    return process_image(mask * 255)
+    if response_format == "json":
+        result = await run_in_threadpool(BuildLabelResult, image, mask.astype(np.int32))
+        return JSONResponse(content=result, headers={"X-Cluster-Count": str(result["cluster_count"])})
 
-@app.post("/segmentation/kmeans")
-async def kmeans_segmentation(
-    file: Optional[UploadFile] = File(None),
-    k: int = 3,
-    color_space: Literal["rgb", "hsv"] = "rgb",
-):
-    """Return a K-Means segmented PNG using the uploaded or latest image."""
-    image = await read_uploaded_image(file, convert_to_grayscale=False)
-    if image.ndim == 2:
-        image = cv2.cvtColor(image, cv2.COLOR_GRAY2RGB)
-    elif image.shape[2] == 4:
-        image = cv2.cvtColor(image, cv2.COLOR_RGBA2RGB)
-
-    try:
-        _, _, segmented = await run_in_threadpool(
-            segment_kmeans,
-            image,
-            k,
-            color_space,
-        )
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except cv2.error as exc:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Could not process the image: {exc}",
-        ) from exc
-    return process_image(segmented)
-
-
-@app.post("/segmentation/region-growing")
-async def region_growing_segmentation(
-    file: Optional[UploadFile] = File(None),
-    seed_x: int = 150,
-    seed_y: int = 150,
-    threshold: float = 0.10,
-    connectivity: int = 4,
-    gaussian: bool = True,
-    gaussian_kernel_size: int = 5,
-):
-    """Return a binary region-growing mask PNG for the uploaded or latest image."""
-    image = await read_uploaded_image(file, convert_to_grayscale=False)
-    if image.ndim == 3 and image.shape[2] == 4:
-        image = cv2.cvtColor(image, cv2.COLOR_RGBA2RGB)
-
-    try:
-        mask = await run_in_threadpool(
-            segment_region_growing,
-            image,
-            (seed_y, seed_x),
-            threshold,
-            connectivity,
-            (gaussian_kernel_size, gaussian_kernel_size),
-            gaussian,
-        )
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except cv2.error as exc:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Could not process the image: {exc}",
-        ) from exc
     return process_image(mask * 255)
 
 
@@ -382,8 +343,9 @@ async def spectral_thresholding(
     min_height_frac: float = 0.005,
     drop_spikes: bool = True,
     output: Literal["labels", "means"] = "labels",
+    response_format: Literal["png", "json"] = "png",
 ):
-    """Return a spectral (multi-modal) thresholded PNG for the uploaded or latest image.
+    """Return spectral thresholding as a PNG or interactive cluster JSON.
  
     n_classes omitted -> number of classes is detected automatically.
     Thresholds, class count and uniformity are returned in response headers.
@@ -402,6 +364,16 @@ async def spectral_thresholding(
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    if response_format == "json":
+        # Recreate the actual class IDs using the thresholds from this run.
+        # Never infer labels from the grayscale visualization.
+        gray = prepare_gray_uint8(image)
+        labels = apply_thresholds(gray, info["thresholds"])
+        result = await run_in_threadpool(BuildLabelResult, gray, labels)
+        headers = _threshold_headers(info)
+        headers["X-Cluster-Count"] = str(result["cluster_count"])
+        return JSONResponse(content=result, headers=headers)
 
     response = process_image(segmented)
     response.headers.update(_threshold_headers(info))
@@ -515,44 +487,31 @@ async def prepare_clustering_image(
 async def agglomerative_segmentation(
     file: Optional[UploadFile] = File(None),
     metric: Literal["euclidean", "cosine_similarity"] = "euclidean",
-    linkage: Literal[
-        "single", "complete", "mean", "centroid", "ward"
-    ] = "mean",
+    linkage: Literal["single", "complete", "mean", "centroid", "ward"] = "mean",
     num_clusters: int = 3,
     grayscale: bool = True,
     resize: bool = True,
     resize_width: int = 32,
     resize_height: int = 32,
+    output: Literal["png", "json"] = "png",
 ):
-    """Return an agglomerative segmented image."""
-
     image = await prepare_clustering_image(
-        file,
-        grayscale,
-        resize,
-        resize_width,
-        resize_height,
+        file, grayscale, resize, resize_width, resize_height,
         MAX_AGGLOMERATIVE_PIXELS
     )
-
     try:
-        segmented, cluster_count = await run_in_threadpool(
-            segment_agglomerative,
-            image,
-            metric,
-            linkage,
-            num_clusters
+        result = await run_in_threadpool(
+            segment_agglomerative, image, metric, linkage, num_clusters, output
         )
-
     except ValueError as exc:
-        raise HTTPException(
-            status_code=400,
-            detail=str(exc)
-        ) from exc
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
+    if output == "json":
+        return result
+
+    segmented, cluster_count = result
     response = process_image(segmented)
     response.headers["X-Cluster-Count"] = str(cluster_count)
-
     return response
 
 
@@ -642,36 +601,24 @@ async def mean_shift_segmentation(
     resize: bool = True,
     resize_width: int = 64,
     resize_height: int = 64,
+    output: Literal["png", "json"] = "png",
 ):
-    """Return a Mean Shift segmented image."""
-
     image = await prepare_clustering_image(
-        file,
-        grayscale,
-        resize,
-        resize_width,
-        resize_height,
+        file, grayscale, resize, resize_width, resize_height,
         MAX_MEAN_SHIFT_PIXELS
     )
-
     try:
-        segmented, cluster_count = await run_in_threadpool(
-            segment_mean_shift,
-            image,
-            spatial_bandwidth,
-            range_bandwidth,
-            tolerance,
-            max_iterations,
-            merge_fraction
+        result = await run_in_threadpool(
+            segment_mean_shift, image, spatial_bandwidth, range_bandwidth,
+            tolerance, max_iterations, merge_fraction, output
         )
-
     except ValueError as exc:
-        raise HTTPException(
-            status_code=400,
-            detail=str(exc)
-        ) from exc
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
+    if output == "json":
+        return result
+
+    segmented, cluster_count = result
     response = process_image(segmented)
     response.headers["X-Cluster-Count"] = str(cluster_count)
-
     return response
