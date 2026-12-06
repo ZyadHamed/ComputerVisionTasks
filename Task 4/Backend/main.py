@@ -9,6 +9,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response, StreamingResponse
 from typing import Literal
+from Backend.Services.ThresholdingService import threshold_image
 
 from Backend.Services.UtilitiesService import (
     TransformIntoGrayScale,
@@ -37,6 +38,7 @@ app.add_middleware(
         "X-Descriptor-Time-Ms",
         "X-Keypoint-Count",
         "X-Execution-Time-Ms",
+        "X-Threshold",
     ],
 )
 
@@ -189,6 +191,39 @@ def get_latest_image():
         headers={"Cache-Control": "no-store"},
     )
 
+@app.post("/thresholding")
+async def thresholding(
+    file: Optional[UploadFile] = File(None),
+    method: Literal["otsu", "iterative"] = "otsu",
+    mode: Literal["global", "local"] = "global",
+    ignore_black: bool = False,
+    invert: bool = False,
+    window_size: int = 31,
+    step: int = 8,
+    smooth: bool = False,
+    std_min: float = 5,
+):
+    """Return a binary PNG from global/local Otsu or iterative thresholding."""
+    gray = await read_uploaded_image(file, convert_to_grayscale=True)
+    if gray.dtype != np.uint8:
+        gray = NormalizeImage(gray)
+
+    try:
+        binary, T = await run_in_threadpool(
+            threshold_image, gray, method, mode,
+            ignore_black, invert, window_size, step, smooth, std_min
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except cv2.error as exc:
+        raise HTTPException(
+            status_code=400, detail=f"Could not process the image: {exc}"
+        ) from exc
+
+    response = process_image(binary)
+    if T is not None:
+        response.headers["X-Threshold"] = f"{T:.2f}"
+    return response
 
 @app.post("/segmentation/kmeans")
 async def kmeans_segmentation(
