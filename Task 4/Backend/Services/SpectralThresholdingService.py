@@ -252,41 +252,6 @@ def means_to_image(labels: np.ndarray, means: list[float]) -> np.ndarray:
     return lut[labels]
 
 
-# ----------------------------------------------------------------------------
-# Multilevel Otsu and uniformity
-# ----------------------------------------------------------------------------
-
-def otsu_multilevel(h: np.ndarray, n_classes: int) -> list[int]:
-    """Maximise between-class variance exactly. Cost: O(K * L^2) using prefix sums."""
-    if not isinstance(n_classes, (int, np.integer)) or n_classes < 2:
-        raise ValueError("Number of classes must be an integer of at least 2.")
-    if h.sum() <= 0:
-        raise ValueError("Histogram is empty.")
-
-    L = len(h)
-    p = h / h.sum()
-    P = np.concatenate([[0], np.cumsum(p)])                    # cumulative probability
-    S = np.concatenate([[0], np.cumsum(np.arange(L) * p)])     # cumulative first moment
-
-    def gain(a, b):                                            # class covers levels [a, b)
-        w = P[b] - P[a]
-        return 0.0 if w <= 1e-12 else (S[b] - S[a]) ** 2 / w   # w * mu^2
-
-    dp = np.full((n_classes + 1, L + 1), -np.inf)
-    dp[0, 0] = 0
-    arg = np.zeros((n_classes + 1, L + 1), dtype=int)
-    for k in range(1, n_classes + 1):
-        for b in range(k, L + 1):
-            for a in range(k - 1, b):
-                v = dp[k - 1, a] + gain(a, b)
-                if v > dp[k, b]:
-                    dp[k, b], arg[k, b] = v, a
-    th, b = [], L                                              # backtrack the class boundaries
-    for k in range(n_classes, 1, -1):
-        b = arg[k, b]
-        th.append(int(b))
-    return sorted(th)
-
 
 def uniformity(gray: np.ndarray, labels: np.ndarray) -> float:
     """Levine & Nazif uniformity: U = 1 - within-class variance / total variance."""
@@ -340,40 +305,12 @@ def segment_spectral(
     return segmented, info
 
 
-def segment_otsu(
-    image: np.ndarray,
-    n_classes: int = 3,
-    output: str = "labels",
-) -> tuple[np.ndarray, dict]:
-    """Segment an image with exact multilevel Otsu thresholding."""
-    if output not in ("labels", "means"):
-        raise ValueError("Output must be 'labels' or 'means'.")
-
-    gray = prepare_gray_uint8(image)
-    h = histogram(gray)
-    thresholds = otsu_multilevel(h, n_classes)
-    labels = apply_thresholds(gray, thresholds)
-    means = class_means(h, thresholds)
-    segmented = (
-        labels_to_image(labels, len(thresholds) + 1) if output == "labels"
-        else means_to_image(labels, means)
-    )
-    info = dict(
-        n_classes=len(thresholds) + 1,
-        thresholds=thresholds,
-        means=means,
-        uniformity=uniformity(gray, labels),
-    )
-    return segmented, info
-
-
 def analyze_spectral(
     image: np.ndarray,
     n_classes: int | None = None,
     max_keep: int = 40,
     min_height_frac: float = 0.005,
     drop_spikes: bool = True,
-    compare_otsu: bool = True,
 ) -> dict:
     """Return everything needed to plot the histogram, peaks and valleys as JSON-ready data."""
     gray = prepare_gray_uint8(image)
@@ -393,11 +330,4 @@ def analyze_spectral(
         means=res["means"],
         uniformity=uniformity(gray, labels),
     )
-    if compare_otsu and K >= 2:
-        otsu_th = otsu_multilevel(h, K)
-        result["otsu"] = dict(
-            thresholds=otsu_th,
-            means=class_means(h, otsu_th),
-            uniformity=uniformity(gray, apply_thresholds(gray, otsu_th)),
-        )
     return result

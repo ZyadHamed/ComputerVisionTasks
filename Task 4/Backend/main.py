@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response, StreamingResponse
 from typing import Literal
 from Backend.Services.ThresholdingService import threshold_image
+from Backend.Services.SpectralThresholdingService import segment_spectral, analyze_spectral
 
 from Backend.Services.UtilitiesService import (
     TransformIntoGrayScale,
@@ -373,7 +374,7 @@ async def spectral_thresholding(
     output: Literal["labels", "means"] = "labels",
 ):
     """Return a spectral (multi-modal) thresholded PNG for the uploaded or latest image.
-
+ 
     n_classes omitted -> number of classes is detected automatically.
     Thresholds, class count and uniformity are returned in response headers.
     """
@@ -404,7 +405,6 @@ async def spectral_thresholding_analysis(
     max_keep: int = 40,
     min_height_frac: float = 0.005,
     drop_spikes: bool = True,
-    compare_otsu: bool = True,
 ):
     """Return the histogram, smoothed histogram, peaks, thresholds and class means as JSON."""
     image = await read_uploaded_image(file, convert_to_grayscale=True)
@@ -417,32 +417,8 @@ async def spectral_thresholding_analysis(
             max_keep,
             min_height_frac,
             drop_spikes,
-            compare_otsu,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-
-@app.post("/thresholding/otsu")
-async def otsu_thresholding(
-    file: Optional[UploadFile] = File(None),
-    n_classes: int = 3,
-    output: Literal["labels", "means"] = "labels",
-):
-    """Return a multilevel Otsu thresholded PNG for the uploaded or latest image."""
-    image = await read_uploaded_image(file, convert_to_grayscale=True)
-
-    try:
-        segmented, info = await run_in_threadpool(
-            segment_otsu,
-            image,
-            n_classes,
-            output,
-        )
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-    response = process_image(segmented)
-    response.headers.update(_threshold_headers(info))
-    return response
 
