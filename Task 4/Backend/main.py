@@ -289,3 +289,160 @@ async def region_growing_segmentation(
         ) from exc
     return process_image(mask * 255)
 
+@app.post("/segmentation/kmeans")
+async def kmeans_segmentation(
+    file: Optional[UploadFile] = File(None),
+    k: int = 3,
+    color_space: Literal["rgb", "hsv"] = "rgb",
+):
+    """Return a K-Means segmented PNG using the uploaded or latest image."""
+    image = await read_uploaded_image(file, convert_to_grayscale=False)
+    if image.ndim == 2:
+        image = cv2.cvtColor(image, cv2.COLOR_GRAY2RGB)
+    elif image.shape[2] == 4:
+        image = cv2.cvtColor(image, cv2.COLOR_RGBA2RGB)
+
+    try:
+        _, _, segmented = await run_in_threadpool(
+            segment_kmeans,
+            image,
+            k,
+            color_space,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except cv2.error as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Could not process the image: {exc}",
+        ) from exc
+    return process_image(segmented)
+
+
+@app.post("/segmentation/region-growing")
+async def region_growing_segmentation(
+    file: Optional[UploadFile] = File(None),
+    seed_x: int = 150,
+    seed_y: int = 150,
+    threshold: float = 0.10,
+    connectivity: int = 4,
+    gaussian: bool = True,
+    gaussian_kernel_size: int = 5,
+):
+    """Return a binary region-growing mask PNG for the uploaded or latest image."""
+    image = await read_uploaded_image(file, convert_to_grayscale=False)
+    if image.ndim == 3 and image.shape[2] == 4:
+        image = cv2.cvtColor(image, cv2.COLOR_RGBA2RGB)
+
+    try:
+        mask = await run_in_threadpool(
+            segment_region_growing,
+            image,
+            (seed_y, seed_x),
+            threshold,
+            connectivity,
+            (gaussian_kernel_size, gaussian_kernel_size),
+            gaussian,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except cv2.error as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Could not process the image: {exc}",
+        ) from exc
+    return process_image(mask * 255)
+
+
+def _threshold_headers(info: dict) -> dict:
+    """Summary of a thresholding run, readable by the browser."""
+    return {
+        "X-Thresholds": ",".join(str(t) for t in info["thresholds"]),
+        "X-Class-Count": str(info["n_classes"]),
+        "X-Uniformity": f"{info['uniformity']:.4f}",
+    }
+
+
+@app.post("/thresholding/spectral")
+async def spectral_thresholding(
+    file: Optional[UploadFile] = File(None),
+    n_classes: Optional[int] = None,
+    max_keep: int = 40,
+    min_height_frac: float = 0.005,
+    drop_spikes: bool = True,
+    output: Literal["labels", "means"] = "labels",
+):
+    """Return a spectral (multi-modal) thresholded PNG for the uploaded or latest image.
+
+    n_classes omitted -> number of classes is detected automatically.
+    Thresholds, class count and uniformity are returned in response headers.
+    """
+    image = await read_uploaded_image(file, convert_to_grayscale=True)
+
+    try:
+        segmented, info = await run_in_threadpool(
+            segment_spectral,
+            image,
+            n_classes,
+            max_keep,
+            min_height_frac,
+            drop_spikes,
+            output,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    response = process_image(segmented)
+    response.headers.update(_threshold_headers(info))
+    return response
+
+
+@app.post("/thresholding/spectral/analysis")
+async def spectral_thresholding_analysis(
+    file: Optional[UploadFile] = File(None),
+    n_classes: Optional[int] = None,
+    max_keep: int = 40,
+    min_height_frac: float = 0.005,
+    drop_spikes: bool = True,
+    compare_otsu: bool = True,
+):
+    """Return the histogram, smoothed histogram, peaks, thresholds and class means as JSON."""
+    image = await read_uploaded_image(file, convert_to_grayscale=True)
+
+    try:
+        return await run_in_threadpool(
+            analyze_spectral,
+            image,
+            n_classes,
+            max_keep,
+            min_height_frac,
+            drop_spikes,
+            compare_otsu,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/thresholding/otsu")
+async def otsu_thresholding(
+    file: Optional[UploadFile] = File(None),
+    n_classes: int = 3,
+    output: Literal["labels", "means"] = "labels",
+):
+    """Return a multilevel Otsu thresholded PNG for the uploaded or latest image."""
+    image = await read_uploaded_image(file, convert_to_grayscale=True)
+
+    try:
+        segmented, info = await run_in_threadpool(
+            segment_otsu,
+            image,
+            n_classes,
+            output,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    response = process_image(segmented)
+    response.headers.update(_threshold_headers(info))
+    return response
+
