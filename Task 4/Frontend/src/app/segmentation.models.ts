@@ -46,7 +46,7 @@ export const METHODS: Method[] = [
   ]},
   { id: 'spectral', name: 'Spectral thresholding', short: 'Multi-level histogram', category: 'Thresholding', path: '/thresholding/spectral', description: 'Segment intensity classes and inspect histogram peaks, thresholds and class means.', fields: [
     number('n_classes', 'Number of classes', null, 2, 1, {optional: true, hint: 'Leave blank for automatic detection.'}),
-    number('max_keep', 'Maximum retained peaks', 40, 1),
+    number('max_keep', 'Number of smoothing levels', 40, 1),
     number('min_height_frac', 'Minimum peak height fraction', 0.005, 0, 0.001, {max: 1}),
     flag('drop_spikes', 'Drop spikes', true), select('output', 'Initial visualization', 'labels', [{value: 'labels', label: 'Cluster colors'}, {value: 'means', label: 'Mean color'}], 'Switch views after segmentation without rerunning.'),
   ]},

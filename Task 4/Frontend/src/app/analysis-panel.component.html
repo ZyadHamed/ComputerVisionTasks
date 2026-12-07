@@ -5,7 +5,6 @@
       <div><span>Thresholds</span><strong>{{thresholds.length ? thresholds.join(', ') : '—'}}</strong></div>
       <div><span>Detected peaks</span><strong>{{peaks.length ? peaks.join(', ') : '—'}}</strong></div>
       <div><span>Class means</span><strong>{{means.length ? means.join(', ') : '—'}}</strong></div>
-      <div><span>Uniformity</span><strong>{{scalar('uniformity')}}</strong></div>
     </div>
     @if (histogram.length || smoothed.length) {
       <div class="histogram">

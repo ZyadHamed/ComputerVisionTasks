@@ -47,7 +47,7 @@ def iterative_threshold(hist: np.ndarray, tol: float = 0.5, max_iter: int = 100)
 
 
 # ---------------------------------------------------------------------------
-# Otsu (vectorized: same math as your loop, ~100x faster, matters for local)
+# Otsu 
 # ---------------------------------------------------------------------------
 def otsu_threshold(hist: np.ndarray):
     levels = np.arange(256)
