@@ -215,9 +215,131 @@
           } @else if (recognition) {
             @if (recognition; as rec) {
             @if (rec.faces.length) {
-              <div class="result-table-scroll"><table class="result-table"><thead><tr><th>Face</th><th>Predicted identity</th><th>Similarity</th><th>Decision</th><th>Bounding box (x, y, w, h)</th></tr></thead><tbody>
-                @for (face of rec.faces; track $index) { <tr><td>#{{ $index + 1 }}</td><td class="score-cell">{{ face.name }}</td><td><div class="score-display"><span>{{ formatNumber(face.similarity, 4) }}</span></div></td><td><span class="decision" [class.accepted]="face.recognized">{{ face.recognized ? 'Recognized' : 'Unknown' }}</span></td><td>{{ face.bbox ? face.bbox.join(', ') : 'Cropped dataset face' }}</td></tr> }
-              </tbody></table></div>
+              @if (rec.mode === 'dataset') {
+  @if (rec.faces[0]; as face) {
+    @if (face.closest_match; as match) {
+
+      <div class="gallery-comparison">
+
+        <!-- Input image -->
+        <article class="gallery-comparison-card">
+          <h4>Input face</h4>
+
+          <img
+            [src]="sourceUrl"
+            alt="Input face"
+            class="gallery-comparison-image"
+          />
+
+          <strong>{{ face.name }}</strong>
+          <small>Predicted identity</small>
+        </article>
+
+        <!-- Closest gallery image -->
+        <article class="gallery-comparison-card">
+          <h4>Closest gallery match</h4>
+
+          @if (match.image) {
+            <img
+              [src]="match.image"
+              [alt]="match.name"
+              class="gallery-comparison-image"
+            />
+          } @else {
+            <div class="gallery-comparison-placeholder">
+              Gallery image unavailable
+            </div>
+          }
+
+          <strong>{{ match.name }}</strong>
+
+          <small>
+            Cosine similarity:
+            {{ formatNumber(face.similarity, 4) }}
+          </small>
+        </article>
+
+      </div>
+
+    }
+  }
+}
+              <div class="result-table-scroll">
+  <table class="result-table">
+    <thead>
+      <tr>
+        <th>Face</th>
+        <th>Predicted identity</th>
+        <th>Closest match</th>
+        <th>Similarity</th>
+        <th>Decision</th>
+        <th>Bounding box (x, y, w, h)</th>
+      </tr>
+    </thead>
+
+    <tbody>
+      @for (face of rec.faces; track $index) {
+        <tr>
+          <td>#{{ $index + 1 }}</td>
+
+          <td class="score-cell">
+            {{ face.name }}
+          </td>
+
+          <!-- Closest gallery match -->
+          <td>
+            @if (face.closest_match; as match) {
+              <div class="closest-match-cell">
+
+                @if (match.image) {
+                  <img
+                    [src]="match.image"
+                    [alt]="'Closest match: ' + match.name"
+                    class="closest-match-image"
+                  />
+                } @else {
+                  <div class="closest-match-placeholder">
+                    No image
+                  </div>
+                }
+
+                <span class="closest-match-name">
+                  {{ match.name }}
+                </span>
+
+              </div>
+            } @else {
+              <span>Unavailable</span>
+            }
+          </td>
+
+          <td>
+            <div class="score-display">
+              <span>
+                {{ formatNumber(face.similarity, 4) }}
+              </span>
+            </div>
+          </td>
+
+          <td>
+            <span
+              class="decision"
+              [class.accepted]="face.recognized"
+            >
+              {{ face.recognized ? 'Recognized' : 'Unknown' }}
+            </span>
+          </td>
+
+          <td>
+            {{ face.bbox
+                ? face.bbox.join(', ')
+                : 'Cropped dataset face' }}
+          </td>
+        </tr>
+      }
+    </tbody>
+  </table>
+</div>
             } @else { <div class="empty-results"><span>◎</span><h4>No faces processed</h4><p>Check image quality and the YuNet score threshold.</p></div> }
             <div class="result-detail-footer">{{ rec.mode === 'dataset' ? 'Dataset mode processes the cropped image directly.' : 'YuNet detections: ' + (rec.detected_face_count ?? '—') + ' · Skipped during alignment: ' + rec.skipped_face_count }} · Similarity is not a probability of identity.</div>
             }

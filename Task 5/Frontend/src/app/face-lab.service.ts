@@ -16,12 +16,21 @@ export interface DetectedFace {
   neighbors: number | null;
   landmarks: Point[] | null;
 }
+
+export interface ClosestMatch {
+  index: number;
+  name: string;
+  image: string | null;
+}
+
 export interface RecognizedFace {
   bbox: Box | null;
   name: string;
   similarity: number;
   recognized: boolean;
+  closest_match?: ClosestMatch;
 }
+
 export interface DetectionResult {
   method: Detector;
   face_count: number;

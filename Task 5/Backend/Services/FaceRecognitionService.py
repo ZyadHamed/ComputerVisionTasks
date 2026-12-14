@@ -7,7 +7,7 @@ accepts grayscale images. No model is trained or modified during inference.
 from functools import lru_cache
 from pathlib import Path
 from time import perf_counter
-
+import base64
 import cv2
 import numpy as np
 
@@ -30,6 +30,11 @@ def _load_model(path, mode):
         with np.load(path, allow_pickle=False) as data:
             mean_face = data["mean_face"]
             gallery_weights = data["gallery_weights"]
+            gallery_faces = (
+            data["gallery_faces"]
+            if "gallery_faces" in data.files
+            else None
+            )
             names = data["names"]
             image_size = tuple(data["image_size"].tolist()) if "image_size" in data else expected_size
             if image_size != expected_size:
@@ -76,6 +81,7 @@ def _load_model(path, mode):
             "mean_face": mean_face,
             "W": W,
             "gallery_weights": gallery_weights,
+            "gallery_faces": gallery_faces,
             "y_gallery": y_gallery,
             "names": names.astype(str),
             "image_size": expected_size,
@@ -212,24 +218,68 @@ def _validate_threshold(threshold):
         raise ValueError("Similarity threshold must be between -1 and 1.")
 
 
+def encode_gallery_face(model, index):
+    if model["gallery_faces"] is None:
+        return None
+
+    width, height = model["image_size"]
+
+    face = model["gallery_faces"][index]
+    face = face.reshape(height, width)
+
+    # Convert normalized pixels [0, 1] into [0, 255]
+    face = np.rint(face * 255).clip(0, 255).astype(np.uint8)
+
+    success, encoded = cv2.imencode(".png", face)
+
+    if not success:
+        raise ValueError("Failed to encode gallery face.")
+
+    image_base64 = base64.b64encode(
+        encoded.tobytes()
+    ).decode("ascii")
+
+    return f"data:image/png;base64,{image_base64}"
+
 def _recognize_vector(vector, model, similarity_threshold=None, bbox=None):
-    threshold = model["similarity_threshold"] if similarity_threshold is None else similarity_threshold
-    _validate_threshold(threshold)
-    weights = project(
-        vector.reshape(1, -1), model["mean_face"], model["W"], model["whitening_scale"],
+    threshold = (
+        model["similarity_threshold"]
+        if similarity_threshold is None
+        else similarity_threshold
     )
-    similarities = cosine_similarity(weights.ravel(), model["gallery_weights"])
+
+    _validate_threshold(threshold)
+
+    weights = project(
+        vector.reshape(1, -1),
+        model["mean_face"],
+        model["W"],
+        model["whitening_scale"],
+    )
+
+    similarities = cosine_similarity(
+        weights.ravel(),
+        model["gallery_weights"]
+    )
+
     nearest = int(np.argmax(similarities))
     score = float(similarities[nearest])
     recognized = bool(score >= threshold)
+
     label = int(model["y_gallery"][nearest])
+    closest_name = str(model["names"][label])
+
     return {
         "bbox": bbox,
-        "name": str(model["names"][label]) if recognized else "Unknown",
+        "name": closest_name if recognized else "Unknown",
         "similarity": score,
         "recognized": recognized,
+        "closest_match": {
+            "index": nearest,
+            "name": closest_name,
+            "image": encode_gallery_face(model, nearest)
+        }
     }
-
 
 def recognize_dataset_image(image, similarity_threshold=None):
     """Classify a cropped Olivetti face with the dataset model; no detection."""

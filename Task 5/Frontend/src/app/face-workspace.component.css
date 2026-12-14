@@ -165,3 +165,108 @@ input[type=checkbox] { accent-color: #4166e5; }
 @media (max-width: 790px) { .feature-shell { flex-direction: column; } .feature-sidebar { width: 100%; flex-basis: auto; height: auto; position: relative; border-right: 0; border-bottom: 1px solid #e0e7f0; } .feature-sidebar-actions { position: static; } .feature-topbar { padding: 19px 15px; } .feature-content { padding: 16px 12px; } .feature-workspace-tabs { padding: 0 12px; } .feature-section-heading, .comparison-top, .result-details-header { align-items: flex-start; flex-direction: column; } .feature-header-actions { justify-content: flex-start; } .control-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
 @media (max-width: 500px) { .feature-stats-grid { gap: 7px; } .feature-stat { padding: 11px; } .feature-stat strong { font-size: 20px; } .feature-stat strong.text-stat { font-size: 15px; } .face-upload-bar { padding: 11px; gap: 9px; flex-wrap: wrap; } .face-upload-bar .f-upload { margin-left: auto; } .face-stage { height: 260px; } .image-port-title { padding: 12px; } .port-status { font-size: 8px; padding: 5px; } .roc-stage { padding: 10px; min-height: 230px; } .feature-workspace-tabs button { padding: 12px 10px 9px; font-size: 11px; } .image-port-meta { flex-wrap: wrap; } }
 @media (prefers-reduced-motion: reduce) { .feature-spinner { animation: none; } .face-upload-bar { transition: none; } }
+/* Closest match table cell */
+
+.closest-match-cell {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.closest-match-image {
+  width: 80px;
+  height: 80px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  border: 1px solid #dfe6f0;
+  border-radius: 8px;
+  background: #f5f7fc;
+}
+
+.closest-match-name {
+  font-size: 12px;
+  font-weight: 750;
+  color: #435faa;
+}
+
+.closest-match-placeholder {
+  width: 80px;
+  height: 80px;
+  display: grid;
+  place-items: center;
+  background: #f5f7fc;
+  border: 1px dashed #bdcbe4;
+  border-radius: 8px;
+  font-size: 10px;
+  color: #8291aa;
+}
+
+
+/* Dataset side-by-side comparison */
+
+.gallery-comparison {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  padding: 20px;
+  background: #f8faff;
+  border-bottom: 1px solid #dfe6f0;
+}
+
+.gallery-comparison-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 18px;
+  background: #ffffff;
+  border: 1px solid #dfe6f0;
+  border-radius: 12px;
+  text-align: center;
+}
+
+.gallery-comparison-card h4 {
+  margin: 0 0 5px;
+  font-size: 13px;
+  color: #435674;
+}
+
+.gallery-comparison-image {
+  width: 200px;
+  height: 200px;
+  max-width: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+  border: 1px solid #dfe6f0;
+  border-radius: 8px;
+  background: #f5f7fc;
+}
+
+.gallery-comparison-card strong {
+  font-size: 14px;
+  color: #435faa;
+}
+
+.gallery-comparison-card small {
+  font-size: 11px;
+  color: #8291aa;
+}
+
+.gallery-comparison-placeholder {
+  width: 200px;
+  height: 200px;
+  max-width: 100%;
+  display: grid;
+  place-items: center;
+  background: #f5f7fc;
+  border: 1px dashed #bdcbe4;
+  border-radius: 8px;
+  color: #8291aa;
+  font-size: 12px;
+}
+
+@media (max-width: 600px) {
+  .gallery-comparison {
+    grid-template-columns: 1fr;
+  }
+}
