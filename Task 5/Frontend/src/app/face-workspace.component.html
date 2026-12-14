@@ -1,0 +1,276 @@
+<div class="feature-shell">
+  <aside class="feature-sidebar">
+    <div class="feature-sidebar-heading">
+      <div class="feature-side-icon" aria-hidden="true">◎</div>
+      <div><div class="feature-side-eyebrow">VISION LAB / TOOLS</div><h2>Face workspace</h2></div>
+    </div>
+    <section class="feature-sidebar-section">
+      <div class="section-heading"><span>01</span> Workspace</div>
+      <div class="mode-pills" aria-label="Choose workspace">
+        @for (tab of tabs; track tab.value) {
+          <button type="button" [class.active]="workspace === tab.value" [attr.aria-pressed]="workspace === tab.value" [disabled]="busy" (click)="setWorkspace(tab.value)">
+            <span class="mode-icon" aria-hidden="true">{{ tab.icon }}</span>
+            <span class="mode-copy"><strong>{{ tab.title }}</strong><small>{{ tab.desc }}</small></span>
+          </button>
+        }
+      </div>
+    </section>
+
+    @if (workspace === 'detection') {
+      <section class="feature-sidebar-section">
+        <div class="section-heading"><span>02</span> Detection method</div>
+        <div class="selector-grid">
+          @for (method of detectors; track method) {
+            <button type="button" [class.active]="detector === method" [attr.aria-pressed]="detector === method" [disabled]="busy" (click)="setDetector(method)">{{ detectorNames[method] }}</button>
+          }
+          <button type="button" [class.active]="detector === 'compare'" [attr.aria-pressed]="detector === 'compare'" [disabled]="busy" (click)="setDetector('compare')">Compare all</button>
+        </div>
+        <p class="method-note">
+          @switch (detector) {
+            @case ('custom') { Your trained Viola–Jones cascade, using integral images, AdaBoost and multiscale windows. }
+            @case ('haar') { OpenCV's pretrained frontal-face Haar cascade with histogram equalization. }
+            @case ('yunet') { Lightweight ONNX face detector with confidence scores and five facial landmarks. }
+            @case ('compare') { Run all three algorithms on the same image with their backend defaults. }
+          }
+        </p>
+      </section>
+      <section class="feature-sidebar-section">
+        <div class="section-heading"><span>03</span> Detector parameters</div>
+        @if (detector === 'custom') {
+          <div class="control-grid">
+            <div class="control-field"><label for="custom-neighbors">Min. neighbors</label><input id="custom-neighbors" type="number" min="1" step="1" [(ngModel)]="custom.min_neighbors" [disabled]="busy"></div>
+            <div class="control-field"><label for="custom-face">Min. face <span>px</span></label><input id="custom-face" type="number" min="1" step="1" [(ngModel)]="custom.min_face" [disabled]="busy"></div>
+            <div class="control-field"><label for="custom-step">Window step</label><input id="custom-step" type="number" min="1" step="1" [(ngModel)]="custom.step" [disabled]="busy"></div>
+            <div class="control-field"><label for="custom-scale">Pyramid scale</label><input id="custom-scale" type="number" min="1.01" step="0.05" [(ngModel)]="custom.scale" [disabled]="busy"></div>
+          </div>
+          <p class="method-note">Small steps and scale factors close to one can be slow on large images.</p>
+        } @else if (detector === 'haar') {
+          <div class="control-grid">
+            <div class="control-field"><label for="haar-neighbors">Min. neighbors</label><input id="haar-neighbors" type="number" min="0" step="1" [(ngModel)]="haar.min_neighbors" [disabled]="busy"></div>
+            <div class="control-field"><label for="haar-face">Min. face <span>px</span></label><input id="haar-face" type="number" min="1" step="1" [(ngModel)]="haar.min_face" [disabled]="busy"></div>
+            <div class="control-field"><label for="haar-scale">Scale factor</label><input id="haar-scale" type="number" min="1.01" step="0.05" [(ngModel)]="haar.scale_factor" [disabled]="busy"></div>
+          </div>
+        } @else if (detector === 'yunet') {
+          <div class="control-grid">
+            <div class="control-field"><label for="yunet-score">Score threshold</label><input id="yunet-score" type="number" min="0" max="1" step="0.05" [(ngModel)]="yunet.score_threshold" [disabled]="busy"></div>
+            <div class="control-field"><label for="yunet-nms">NMS threshold</label><input id="yunet-nms" type="number" min="0" max="1" step="0.05" [(ngModel)]="yunet.nms_threshold" [disabled]="busy"></div>
+            <div class="control-field"><label for="yunet-k">Top K</label><input id="yunet-k" type="number" min="1" max="10000" step="1" [(ngModel)]="yunet.top_k" [disabled]="busy"></div>
+          </div>
+        } @else {
+          <div class="info-box"><strong>Default settings</strong><span>Custom: scale 1.25, 3 neighbors, 60 px, step 1</span><span>Haar: scale 1.05, 5 neighbors, 20 px</span><span>YuNet: score 0.60, NMS 0.30, top K 5000</span></div>
+        }
+      </section>
+    } @else if (workspace === 'recognition') {
+      <section class="feature-sidebar-section">
+        <div class="section-heading"><span>02</span> PCA recognition mode</div>
+        <div class="mode-pills compact">
+          <button type="button" [class.active]="recognitionMode === 'dataset'" [attr.aria-pressed]="recognitionMode === 'dataset'" [disabled]="busy" (click)="setRecognitionMode('dataset')"><span class="mode-copy"><strong>Dataset image</strong><small>Olivetti · cropped face · 64 × 64</small></span></button>
+          <button type="button" [class.active]="recognitionMode === 'group'" [attr.aria-pressed]="recognitionMode === 'group'" [disabled]="busy" (click)="setRecognitionMode('group')"><span class="mode-copy"><strong>Group photograph</strong><small>LFW · multiple faces · 112 × 112</small></span></button>
+        </div>
+        <p class="method-note">{{ recognitionMode === 'dataset' ? 'Use an already cropped face from the dataset. No face detection is performed.' : 'YuNet locates faces and eye landmarks before the group PCA model classifies them.' }}</p>
+      </section>
+      <section class="feature-sidebar-section">
+        <div class="section-heading"><span>03</span> Recognition parameters</div>
+        <div class="control-field"><label for="similarity">Similarity threshold <span>−1 to 1</span></label><input id="similarity" type="number" min="-1" max="1" step="0.05" placeholder="Saved model threshold" [(ngModel)]="similarityThreshold" [disabled]="busy"></div>
+        <p class="method-note">Leave blank to use the model's default. Faces below the threshold are reported as Unknown.</p>
+        @if (recognitionMode === 'group') {
+          <div class="mini-section-label">YuNet detection</div>
+          <div class="control-grid">
+            <div class="control-field"><label for="group-score">Score threshold</label><input id="group-score" type="number" min="0" max="1" step="0.05" [(ngModel)]="group.score_threshold" [disabled]="busy"></div>
+            <div class="control-field"><label for="group-nms">NMS threshold</label><input id="group-nms" type="number" min="0" max="1" step="0.05" [(ngModel)]="group.nms_threshold" [disabled]="busy"></div>
+            <div class="control-field"><label for="group-k">Top K</label><input id="group-k" type="number" min="1" max="10000" step="1" [(ngModel)]="group.top_k" [disabled]="busy"></div>
+          </div>
+        }
+      </section>
+    } @else {
+      <section class="feature-sidebar-section">
+        <div class="section-heading"><span>02</span> Evaluation report</div>
+        <div class="mode-pills compact">
+          <button type="button" [class.active]="reportMode === 'dataset'" [attr.aria-pressed]="reportMode === 'dataset'" (click)="setReportMode('dataset')"><span class="mode-copy"><strong>Dataset PCA</strong><small>Olivetti evaluation metrics</small></span></button>
+          <button type="button" [class.active]="reportMode === 'group'" [attr.aria-pressed]="reportMode === 'group'" (click)="setReportMode('group')"><span class="mode-copy"><strong>Group PCA</strong><small>LFW evaluation metrics</small></span></button>
+        </div>
+        <p class="method-note">Reports are read from your saved evaluation files; no model inference or recalculation is performed here.</p>
+      </section>
+      <section class="feature-sidebar-section">
+        <div class="section-heading"><span>03</span> ROC figure</div>
+        <div class="info-box"><strong>Shared ROC report</strong><span>The current API serves a single ROC PNG. The dataset selector affects numerical metrics only.</span></div>
+      </section>
+    }
+
+    @if (workspace !== 'performance') {
+      <section class="feature-sidebar-section">
+        <div class="section-heading"><span>04</span> Output options</div>
+        <div class="selector-grid">
+          <button type="button" [class.active]="outputFormat === 'json'" [attr.aria-pressed]="outputFormat === 'json'" (click)="outputFormat = 'json'" [disabled]="busy">JSON details</button>
+          <button type="button" [class.active]="outputFormat === 'png'" [attr.aria-pressed]="outputFormat === 'png'" (click)="outputFormat = 'png'" [disabled]="busy">API PNG</button>
+        </div>
+        @if (workspace === 'detection' && (detector === 'yunet' || detector === 'compare') && outputFormat === 'json') {
+          <label class="checkbox-field"><input type="checkbox" [(ngModel)]="showLandmarks" [disabled]="busy"> Draw facial landmarks on the next JSON preview</label>
+        }
+        <p class="method-note">{{ outputFormat === 'json' ? 'Render bounding boxes locally and inspect structured results.' : 'Show the annotated PNG returned directly by FastAPI.' }}</p>
+      </section>
+    }
+    <section class="feature-sidebar-section feature-sidebar-actions">
+      @if (workspace === 'performance') {
+        <button class="feature-primary-button" type="button" [disabled]="reportBusy" (click)="loadReport()">@if (reportBusy) { <span class="feature-spinner"></span> Loading reports… } @else { ↻ Refresh report }</button>
+        <button class="feature-secondary-button" type="button" [disabled]="!metrics || reportBusy" (click)="downloadMetrics()">↓ Download metrics JSON</button>
+      } @else {
+        <button type="button" class="feature-primary-button" [disabled]="busy || !source" (click)="run()">@if (busy) { <span class="feature-spinner"></span> {{ busyLabel }} } @else { <span aria-hidden="true">▶</span> {{ runLabel }} }</button>
+        <button type="button" class="feature-secondary-button" [disabled]="busy" (click)="resetParameters()">↺ Reset parameters</button>
+        <div class="sidebar-footnote">The last uploaded image is reused across tools. Processed previews do not replace it.</div>
+      }
+      <div class="connection-box"><span class="connection-dot" [class.online]="status === 'online'" [class.offline]="status === 'offline'"></span><span>{{ status === 'online' ? 'API connected' : status === 'checking' ? 'Checking backend' : 'API unavailable' }}</span><button type="button" title="Check API connection" (click)="checkConnection()" [disabled]="status === 'checking'">↻</button></div>
+    </section>
+  </aside>
+
+  <main class="feature-main">
+    <header class="feature-topbar">
+      <div><div class="feature-eyebrow">COMPUTER VISION / FACE ANALYSIS</div><h2>{{ heading }}</h2><p>{{ description }}</p></div>
+      <div class="pipeline-tags">
+        @for (tag of pipeline; track $index) { @if (!$first) { <b aria-hidden="true">›</b> } <span>{{ tag }}</span> }
+      </div>
+    </header>
+    <nav class="feature-workspace-tabs" aria-label="Workspaces">
+      @for (tab of tabs; track tab.value) {
+        <button type="button" [class.active]="workspace === tab.value" [attr.aria-current]="workspace === tab.value ? 'page' : null" [disabled]="busy" (click)="setWorkspace(tab.value)"><span aria-hidden="true">{{ tab.icon }}</span> {{ tab.title }}</button>
+      }
+    </nav>
+
+    <div class="feature-content">
+      @if (notice && workspace !== 'performance') {
+        <div class="feature-notice" [class.success]="noticeType === 'success'" [class.error]="noticeType === 'error'" role="status"><strong>{{ noticeType === 'error' ? 'Error' : noticeType === 'success' ? 'Done' : 'Note' }}</strong>{{ notice }}<button type="button" aria-label="Dismiss notification" (click)="notice = ''">×</button></div>
+      }
+      @if (workspace !== 'performance') {
+        <div class="feature-section-heading">
+          <div><div class="feature-eyebrow">{{ workspace === 'detection' ? '01 / DETECTION STUDY' : '02 / RECOGNITION STUDY' }}</div><h3>{{ workspace === 'detection' ? (detector === 'compare' ? 'Compare detection algorithms' : 'Single-image face detection') : (recognitionMode === 'dataset' ? 'Cropped dataset recognition' : 'Group photograph recognition') }}</h3></div>
+          <div class="feature-header-actions"><button type="button" class="f-quiet" [disabled]="busy" (click)="restoreLatest()">↶ Load latest saved</button><button type="button" class="f-quiet" [disabled]="busy || !sourceUrl" (click)="download(sourceUrl, 'original.png')">↓ Original PNG</button></div>
+        </div>
+        <div class="face-upload-bar" [class.is-drag-over]="dragging" (dragover)="onDragOver($event)" (dragleave)="dragging = false" (drop)="onDrop($event)">
+          <div class="upload-symbol" aria-hidden="true">↑</div><div class="upload-copy"><strong>{{ sourceName || 'Select an image to inspect' }}</strong><span>{{ source ? 'Source saved on the backend. Choose another image or run the current method.' : 'Drop an image here, browse your files, or restore the latest saved image.' }}</span></div>
+          <label class="f-quiet f-upload" [class.disabled]="busy">Choose image<input aria-label="Choose image" type="file" accept="image/*,.bmp,.pgm,.webp,.tif,.tiff" (change)="onFile($event)" [disabled]="busy"></label>
+        </div>
+        <div class="face-preview-grid" [class.compare-layout]="workspace === 'detection' && detector === 'compare' && previews.length > 1">
+          <article class="image-port">
+            <div class="image-port-title"><div class="port-identity"><span class="port-letter">A</span><div><small>INPUT VIEWPORT</small><h4>Original image</h4></div></div><span class="port-status" [class.populated]="!!source">{{ source ? 'IMAGE READY' : 'EMPTY' }}</span></div>
+            <div class="image-stage face-stage">
+              @if (sourceUrl) { <img [src]="sourceUrl" alt="Original input image" class="source-image"> }
+              @else { <div class="image-placeholder"><span class="image-placeholder-icon">▧</span><strong>No image loaded</strong><p>Upload an image or load the most recently saved source.</p></div> }
+            </div>
+            <div class="image-port-meta"><span class="filename">{{ sourceName || 'Awaiting input' }}</span><span>{{ source ? width + ' × ' + height + ' px' : '—' }}</span></div>
+          </article>
+          @if (previews.length <= 1) {
+            <article class="image-port">
+              <div class="image-port-title"><div class="port-identity"><span class="port-letter secondary-letter">◎</span><div><small>OUTPUT VIEWPORT</small><h4>{{ workspace === 'recognition' ? 'Recognition result' : detector === 'compare' ? 'Detector comparison' : 'Detected faces' }}</h4></div></div><span class="port-status" [class.populated]="resultReady">{{ busy && !resultReady ? 'PROCESSING' : resultReady ? 'PROCESSED' : 'NOT PROCESSED' }}</span></div>
+              <div class="image-stage face-stage">
+                @if (previews[0]; as preview) { <img [src]="preview.url" alt="Annotated output image" class="source-image"> }
+                @else { <div class="image-placeholder"><span class="image-placeholder-icon">◎</span><strong>{{ busy ? busyLabel : 'No results yet' }}</strong><p>{{ busy ? 'Waiting for FastAPI to finish the current operation.' : 'Choose your method and run the operation to populate this output.' }}</p></div> }
+              </div>
+              <div class="image-port-meta"><span class="filename">{{ resultReady ? resultMethod + ' · ' + (resultFormat === 'png' ? 'API PNG' : 'JSON overlay') : 'Awaiting processing' }}</span>@if (previews[0]; as preview) { <button type="button" class="f-text" (click)="download(preview.url, 'face-result.png')">↓ PNG</button> } @else { <span>—</span> }</div>
+            </article>
+          } @else {
+            <article class="image-port comparison-summary">
+              <div class="image-port-title"><div class="port-identity"><span class="port-letter secondary-letter">◎</span><div><small>COMPARISON SUMMARY</small><h4>Three detector pipelines</h4></div></div><span class="port-status populated">COMPARED</span></div>
+              <div class="comparison-list">
+                @for (item of detections; track item.method) {
+                  <div class="comparison-list-row"><span>{{ detectorNames[item.method] }}</span><strong>{{ item.face_count }} <small>faces</small></strong><span class="time-label">{{ formatNumber(item.elapsed_ms, 2) }} ms</span></div>
+                }
+                <p>Face counts alone do not establish detection accuracy. Inspect the bounding boxes below for false positives and missed faces.</p>
+              </div>
+              <div class="image-port-meta"><span>All methods use the same source image</span><span>Backend defaults</span></div>
+            </article>
+          }
+        </div>
+
+        <div class="feature-stats-grid">
+          <article class="feature-stat highlight-stat"><span>{{ mainMetricLabel }}</span><strong>{{ formatNumber(mainMetricValue) }}</strong><small>{{ workspace === 'recognition' ? 'Faces processed' : detector === 'compare' ? 'Algorithms compared' : 'Detected faces' }}</small></article>
+          <article class="feature-stat"><span>EXECUTION TIME</span><strong>{{ formatNumber(elapsed, 2) }} <em>ms</em></strong><small>Reported by the backend</small></article>
+          @if (workspace === 'recognition') {
+            <article class="feature-stat"><span>RECOGNIZED</span><strong>{{ formatNumber(recognizedCount) }}</strong><small>Accepted gallery identities</small></article>
+            <article class="feature-stat"><span>UNKNOWN</span><strong>{{ count === null || recognizedCount === null ? '—' : count - recognizedCount }}</strong><small>Below similarity threshold</small></article>
+          } @else {
+            <article class="feature-stat"><span>METHOD</span><strong class="text-stat">{{ resultReady ? resultMethod : activeMethod }}</strong><small>Selected detector</small></article>
+            <article class="feature-stat"><span>OUTPUT FORMAT</span><strong class="text-stat">{{ (resultFormat || outputFormat) === 'json' ? 'JSON' : 'PNG' }}</strong><small>{{ (resultFormat || outputFormat) === 'json' ? 'Structured details' : 'Server-rendered preview' }}</small></article>
+          }
+        </div>
+
+        @if (previews.length > 1) {
+          <div class="feature-section-heading compare-heading"><div><div class="feature-eyebrow">MULTI-DETECTOR INSPECTION</div><h3>Side-by-side results</h3></div></div>
+          <div class="detector-grid">
+            @for (preview of previews; track preview.url) {
+              <article class="image-port">
+                <div class="image-port-title"><div class="port-identity"><span class="port-letter secondary-letter">{{ $index + 1 }}</span><div><small>DETECTION OUTPUT</small><h4>{{ preview.title }}</h4></div></div></div>
+                <div class="image-stage detector-stage"><img [src]="preview.url" [alt]="preview.title + ' result'" class="source-image"></div>
+                <div class="image-port-meta"><span>{{ preview.count }} faces · {{ formatNumber(preview.elapsed, 2) }} ms</span><button type="button" class="f-text" (click)="download(preview.url, preview.method + '-result.png')">↓ PNG</button></div>
+              </article>
+            }
+          </div>
+        }
+
+        <section class="result-details">
+          <div class="result-details-header"><div><div class="feature-eyebrow">RESULT INSPECTOR</div><h3>{{ workspace === 'recognition' ? 'Recognized identities' : 'Detection details' }}</h3><p>{{ workspace === 'recognition' ? 'Nearest gallery matches and cosine similarity scores.' : 'Bounding boxes in original-image pixels and available detector metadata.' }}</p></div>
+            @if (resultReady) { <span class="port-status populated">{{ resultFormat === 'json' ? 'JSON RESULTS' : 'API PNG' }}</span> }
+          </div>
+          @if (resultFormat === 'png') {
+            <div class="empty-results"><span>▧</span><h4>Server-rendered preview</h4><p>For per-face information, choose JSON details in the sidebar and run the operation again.</p></div>
+          } @else if (recognition) {
+            @if (recognition; as rec) {
+            @if (rec.faces.length) {
+              <div class="result-table-scroll"><table class="result-table"><thead><tr><th>Face</th><th>Predicted identity</th><th>Similarity</th><th>Decision</th><th>Bounding box (x, y, w, h)</th></tr></thead><tbody>
+                @for (face of rec.faces; track $index) { <tr><td>#{{ $index + 1 }}</td><td class="score-cell">{{ face.name }}</td><td><div class="score-display"><span>{{ formatNumber(face.similarity, 4) }}</span></div></td><td><span class="decision" [class.accepted]="face.recognized">{{ face.recognized ? 'Recognized' : 'Unknown' }}</span></td><td>{{ face.bbox ? face.bbox.join(', ') : 'Cropped dataset face' }}</td></tr> }
+              </tbody></table></div>
+            } @else { <div class="empty-results"><span>◎</span><h4>No faces processed</h4><p>Check image quality and the YuNet score threshold.</p></div> }
+            <div class="result-detail-footer">{{ rec.mode === 'dataset' ? 'Dataset mode processes the cropped image directly.' : 'YuNet detections: ' + (rec.detected_face_count ?? '—') + ' · Skipped during alignment: ' + rec.skipped_face_count }} · Similarity is not a probability of identity.</div>
+            }
+          } @else if (detections.length) {
+            @for (item of detections; track item.method) {
+              <div class="table-subheading"><strong>{{ detectorNames[item.method] }}</strong><span>{{ item.face_count }} faces · {{ formatNumber(item.elapsed_ms, 2) }} ms</span></div>
+              @if (item.faces.length) {
+                <div class="result-table-scroll"><table class="result-table"><thead><tr><th>Face</th><th>Bounding box (x, y, w, h)</th><th>Confidence</th><th>Neighbors</th><th>Landmarks</th></tr></thead><tbody>
+                  @for (face of item.faces; track $index) { <tr><td>#{{ $index + 1 }}</td><td>{{ face.bbox.join(', ') }}</td><td class="score-cell">{{ formatNumber(face.confidence, 4) }}</td><td>{{ formatNumber(face.neighbors) }}</td><td>{{ face.landmarks?.length ?? '—' }}</td></tr> }
+                </tbody></table></div>
+              } @else { <div class="empty-results compact-empty"><h4>No faces detected</h4><p>Try another detector or adjust its parameters.</p></div> }
+            }
+            <div class="result-detail-footer">Unavailable fields are shown as —. YuNet confidence and cascade neighbor counts are different measures.</div>
+          } @else {
+            <div class="empty-results"><span>▤</span><h4>Awaiting analysis</h4><p>Run face detection or recognition to inspect the results here.</p></div>
+          }
+        </section>
+      } @else {
+        <div class="feature-section-heading"><div><div class="feature-eyebrow">03 / MODEL EVALUATION</div><h3>{{ reportMode === 'dataset' ? 'Olivetti dataset PCA' : 'LFW group PCA' }}</h3></div><div class="feature-header-actions"><button type="button" class="f-quiet" [disabled]="reportBusy" (click)="loadReport()">↻ Reload report</button><button type="button" class="f-quiet" [disabled]="!metrics || reportBusy" (click)="downloadMetrics()">↓ JSON</button></div></div>
+        <div class="feature-notice"><strong>Saved evaluation</strong>Numbers come directly from the selected backend metrics.json. The ROC endpoint serves one shared figure.</div>
+        @if (reportError) { <div class="feature-notice error" role="alert"><strong>Metrics unavailable</strong>{{ reportError }}</div> }
+        <div class="feature-stats-grid report-stats">
+          @if (primaryMetricCards.length) {
+            @for (metric of primaryMetricCards; track metric.key) {
+              <article class="feature-stat" [class.highlight-stat]="$first"><span>{{ metric.label | uppercase }}</span><strong>{{ metric.value }}</strong><small>Saved evaluation result</small></article>
+            }
+          } @else {
+            @for (label of ['Accuracy', 'ROC-AUC', 'Principal components', 'Identities']; track label) { <article class="feature-stat" [class.highlight-stat]="$first"><span>{{ label | uppercase }}</span><strong>—</strong><small>{{ reportBusy ? 'Loading report…' : 'No value returned' }}</small></article> }
+          }
+        </div>
+        <div class="report-grid">
+          <article class="comparison-card roc-card">
+            <div class="comparison-top"><div><div class="feature-eyebrow">VERIFICATION EVALUATION</div><h3>ROC curve</h3><p>Shared PNG returned by your FastAPI report endpoint.</p></div><button type="button" class="f-quiet" [disabled]="!rocUrl" (click)="download(rocUrl, 'roc.png')">↓ PNG</button></div>
+            <div class="roc-stage">
+              @if (rocUrl) { <img [src]="rocUrl" alt="Saved receiver operating characteristic evaluation curve"> }
+              @else { <div class="image-placeholder"><span class="image-placeholder-icon">▥</span><strong>{{ reportBusy ? 'Loading ROC figure…' : 'ROC figure unavailable' }}</strong><p>{{ rocError || 'Place roc.png in the backend Reports directory.' }}</p></div> }
+            </div>
+            <div class="image-port-meta"><span>Source: /face-recognition/performance/roc</span><span>Shared figure</span></div>
+          </article>
+          <article class="comparison-card metric-panel">
+            <div class="comparison-top"><div><div class="feature-eyebrow">EVALUATION SUMMARY</div><h3>Report details</h3><p>Numbers provided by the selected model report.</p></div></div>
+            <div class="report-mode-label"><span class="port-letter">{{ reportMode === 'dataset' ? 'D' : 'G' }}</span><div><strong>{{ reportMode === 'dataset' ? 'Olivetti' : 'LFW' }}</strong><small>PCA / Eigenfaces</small></div></div>
+            @if (metricCards.length) {
+              <div class="metric-list">
+                @for (metric of metricCards; track metric.key) { <div class="metric-row"><span>{{ metric.label }}</span><strong>{{ metric.value }}</strong></div> }
+              </div>
+            } @else { <div class="empty-results"><h4>{{ reportBusy ? 'Loading metrics…' : 'No numerical metrics available' }}</h4><p>Check the saved JSON report for this mode.</p></div> }
+            <div class="report-note">Metrics reflect the evaluation procedure used to create the report. A reused validation split is not independent testing.</div>
+          </article>
+        </div>
+        @if (metrics) { <details class="raw-report"><summary>View original metrics JSON</summary><pre>{{ metrics | json }}</pre></details> }
+      }
+      <footer class="feature-footer">Vision Lab · Face detection &amp; recognition · FastAPI + Angular</footer>
+    </div>
+  </main>
+</div>

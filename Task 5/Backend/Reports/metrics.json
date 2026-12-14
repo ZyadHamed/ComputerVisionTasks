@@ -1,0 +1,7 @@
+{
+    "accuracy": 0.9625,
+    "roc_auc": 0.9255,
+    "best_k": 60,
+    "correct_predictions": 77,
+    "wrong_predictions": 3
+}
